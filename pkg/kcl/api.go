@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/chai2010/jsonv"
+	goyaml "github.com/goccy/go-yaml"
 	"github.com/mitchellh/mapstructure"
 	"gopkg.in/yaml.v3"
 
@@ -181,7 +182,8 @@ func (p *KCLResultList) GetRawYamlResult() string {
 // GetRawXamlResult returns the XAML-attribute-aware XML rendering of the
 // result list. Empty unless the caller opted into the XAML output format
 // via WithOutputFormat("xaml"); XAMLString() on the first result is the
-// preferred ergonomic entry point.
+// preferred ergonomic entry point. Child elements follow the key order of
+// GetRawYamlResult.
 func (p *KCLResultList) GetRawXamlResult() string {
 	return p.raw_xaml_result
 }
@@ -380,7 +382,8 @@ func (m *KCLResult) JSONString() string {
 // `emit_attribute_metadata` flag is set; the xaml renderers in
 // kcl-lang.io/kcl-go/pkg/format/xml honour that marker and emit the listed
 // keys as `name="value"` attributes on the parent element. Without the
-// marker the output matches the plain XML renderer.
+// marker the output matches the plain XML renderer. Child elements are
+// sorted by key, as in YAMLString.
 //
 // XAMLString is empty when the caller did not request the XAML output
 // format via WithOutputFormat("xaml") (the runtime then does not emit the
@@ -517,8 +520,8 @@ func convertDocsToXAML(docs []string) (string, error) {
 		return "", nil
 	}
 	if len(docs) == 1 {
-		var v any
-		if err := yaml.Unmarshal([]byte(docs[0]), &v); err != nil {
+		v, err := decodeXAMLDocument(docs[0])
+		if err != nil {
 			return "", err
 		}
 		out, err := xmlformat.Convert(v)
@@ -531,8 +534,8 @@ func convertDocsToXAML(docs []string) (string, error) {
 	b.WriteString(xml.Header)
 	b.WriteString("<results>\n")
 	for _, d := range docs {
-		var v any
-		if err := yaml.Unmarshal([]byte(d), &v); err != nil {
+		v, err := decodeXAMLDocument(d)
+		if err != nil {
 			return "", err
 		}
 		out, err := xmlformat.Convert(v)
@@ -545,6 +548,17 @@ func convertDocsToXAML(docs []string) (string, error) {
 	}
 	b.WriteString("</results>\n")
 	return b.String(), nil
+}
+
+// decodeXAMLDocument decodes a YAML document for the XML renderer. Mappings
+// are decoded as ordered maps so the child elements follow the key order
+// of the document rather than Go's random map iteration order.
+func decodeXAMLDocument(doc string) (any, error) {
+	var v any
+	if err := goyaml.UnmarshalWithOptions([]byte(doc), &v, goyaml.UseOrderedMap()); err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 func runWithHooks(pathList []string, hooks Hooks, opts ...Option) (*KCLResultList, error) {
