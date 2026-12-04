@@ -17,10 +17,11 @@ type Option struct {
 	logger       io.Writer
 	fullTypePath bool
 	// outputFormat is the local override for the requested output format.
-	// It is held locally to avoid a name clash with the proto's Format
-	// field (which the external api package may or may not expose yet).
-	// When non-empty, ExecResultToKCLResult reads it to decide whether
-	// to populate raw_xaml_result.
+	// It is held locally rather than forwarded to the proto's Format
+	// field, which only selects between yaml and json and leaves the
+	// other result empty. When it is "xaml", ParseArgs asks the runtime
+	// for the attribute metadata and ExecResultToKCLResult populates
+	// raw_xaml_result.
 	outputFormat string
 	// pluginAgent is the user-provided plugin agent pointer passed to the
 	// native client constructor, nil when the option is not set.
@@ -62,7 +63,20 @@ func ParseArgs(pathList []string, opts ...Option) (Option, error) {
 		return Option{}, fmt.Errorf("kcl.Run: no kcl file")
 	}
 
+	// The XAML renderer can only tell attributes from child elements
+	// when the runtime marks them, so request the marker here, once the
+	// final output format is known.
+	if args.isXAMLOutput() {
+		args.EmitAttributeMetadata = true
+	}
+
 	return *args, nil
+}
+
+// isXAMLOutput reports whether the XAML output format was requested via
+// WithOutputFormat("xaml").
+func (p *Option) isXAMLOutput() bool {
+	return strings.EqualFold(p.outputFormat, "xaml")
 }
 
 func WithLogger(l io.Writer) Option {
@@ -230,15 +244,29 @@ func WithSourcemapOutput(path string) Option {
 	return *opt
 }
 
-// WithOutputFormat sets the output format selector that the runtime sees
-// via the proto Format field. Pass one of "json", "yaml", or "xaml".
-// "xaml" is the attribute-aware XML variant requested by issue #2047; the
-// runtime only emits the `__kcl_info_meta__` marker when the proto field
-// carries a non-empty value, so this is the toggle that turns marker
-// emission on.
+// WithOutputFormat sets the requested output format. Pass one of "json",
+// "yaml", or "xaml". "xaml" is the attribute-aware XML variant requested
+// by issue #2047: it renders the result through
+// KCLResultList.GetRawXamlResult, where schema attributes decorated with
+// `@info(type="attr")` become XML attributes of their schema instance's
+// element. It turns on WithEmitAttributeMetadata to do so, which means
+// the JSON/YAML results carry the `__kcl_info_meta__` marker as well.
 func WithOutputFormat(format string) Option {
 	var opt = NewOption()
 	opt.outputFormat = format
+	return *opt
+}
+
+// WithEmitAttributeMetadata asks the runtime to add the
+// `__kcl_info_meta__` marker to the schema instances in the JSON/YAML
+// results that have attributes decorated with `@info(type="attr")`. The
+// marker lists those attributes so XML emitters can render them as XML
+// attributes instead of child elements. WithOutputFormat("xaml") turns it
+// on implicitly; set it directly to render the raw results with another
+// emitter.
+func WithEmitAttributeMetadata(emitAttributeMetadata bool) Option {
+	var opt = NewOption()
+	opt.EmitAttributeMetadata = emitAttributeMetadata
 	return *opt
 }
 
@@ -327,6 +355,9 @@ func (p *Option) Merge(opts ...Option) *Option {
 		}
 		if opt.outputFormat != "" {
 			p.outputFormat = opt.outputFormat
+		}
+		if opt.EmitAttributeMetadata {
+			p.EmitAttributeMetadata = opt.EmitAttributeMetadata
 		}
 		if opt.ErrorFormat != "" {
 			p.ErrorFormat = opt.ErrorFormat

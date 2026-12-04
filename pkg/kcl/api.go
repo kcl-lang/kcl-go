@@ -382,9 +382,9 @@ func (m *KCLResult) JSONString() string {
 // keys as `name="value"` attributes on the parent element. Without the
 // marker the output matches the plain XML renderer.
 //
-// XAMLString is empty when the caller did not request the XAML output
-// format via WithOutputFormat("xaml") (the runtime then does not emit the
-// marker and we have nothing attribute-aware to render).
+// The runtime only emits the marker when the caller requests it via
+// WithOutputFormat("xaml") or WithEmitAttributeMetadata(true); otherwise
+// every attribute is rendered as a child element.
 func (m *KCLResult) XAMLString() string {
 	if m == nil || m.result == nil {
 		return ""
@@ -486,7 +486,7 @@ func ExecResultToKCLResult(o *Option, resp *gpyrpc.ExecProgramResult, logger io.
 	// conversion until first access, which complicates deterministic
 	// tests. The cost when not requested is one extra split + map scan
 	// over an empty result set, which is negligible.
-	if o != nil && strings.EqualFold(o.outputFormat, "xaml") {
+	if o != nil && o.isXAMLOutput() {
 		xaml, err := renderXAMLFromYAML(resp.YamlResult)
 		if err == nil {
 			result.raw_xaml_result = xaml

@@ -55,6 +55,48 @@ func TestWithPluginAgent(t *testing.T) {
 	tAssert(t, opt.pluginAgent != nil && *opt.pluginAgent == 1234, opt.JSONString())
 }
 
+func TestWithEmitAttributeMetadata(t *testing.T) {
+	opt := NewOption().Merge(WithEmitAttributeMetadata(true))
+	tAssert(t, opt.EmitAttributeMetadata, opt.JSONString())
+
+	// An unset flag must not overwrite a set one during merge.
+	opt = NewOption().Merge(WithEmitAttributeMetadata(true), WithEmitAttributeMetadata(false))
+	tAssert(t, opt.EmitAttributeMetadata, opt.JSONString())
+
+	// The flag set directly on an option must survive ParseArgs, which
+	// every run goes through.
+	direct := NewOption()
+	direct.EmitAttributeMetadata = true
+	args, err := ParseArgs([]string{"main.k"}, *direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tAssert(t, args.EmitAttributeMetadata, args.JSONString())
+}
+
+func TestParseArgsOutputFormatAttributeMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opts   []Option
+		expect bool
+	}{
+		{name: "default", opts: nil, expect: false},
+		{name: "xaml", opts: []Option{WithOutputFormat("xaml")}, expect: true},
+		{name: "xaml upper case", opts: []Option{WithOutputFormat("XAML")}, expect: true},
+		{name: "yaml", opts: []Option{WithOutputFormat("yaml")}, expect: false},
+		{name: "json", opts: []Option{WithOutputFormat("json")}, expect: false},
+		{name: "last format wins", opts: []Option{WithOutputFormat("xaml"), WithOutputFormat("json")}, expect: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args, err := ParseArgs([]string{"main.k"}, tc.opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tAssert(t, args.EmitAttributeMetadata == tc.expect, args.JSONString())
+		})
+	}
+}
+
 func TestWithSourcemapOutput(t *testing.T) {
 	opt := NewOption().Merge(WithSourcemapOutput("out.map"))
 	tAssert(t, opt.GetSourcemapOutput() == "out.map", opt.JSONString())

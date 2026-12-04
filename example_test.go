@@ -369,3 +369,24 @@ func ExampleRenameCode() {
 	// a2 = 1
 	// b = a2
 }
+
+func ExampleWithOutputFormat() {
+	const code = `
+schema TextView:
+    @info(type="attr")
+    "android:id": str
+    @info(type="attr")
+    "android:text": str
+
+view = TextView {
+    "android:id" = "@+id/username"
+    "android:text" = "Username"
+}
+`
+	xaml := kcl.MustRun("main.k", kcl.WithCode(code), kcl.WithOutputFormat("xaml")).GetRawXamlResult()
+	fmt.Print(xaml)
+
+	// Output:
+	// <?xml version="1.0" encoding="UTF-8"?>
+	// <root><view android:id="@+id/username" android:text="Username"></view></root>
+}

@@ -62,9 +62,8 @@ func TestNativeRunWithPlugin(t *testing.T) {
 
 // TestXAMLStringMocked exercises the XAMLString pipeline without running
 // the KCL runtime, using NewResult to fabricate a result that already
-// carries the marker shape PR-3 will emit. Until PR-3 lands, the marker
-// cannot come from the runtime, so we exercise the renderer end-to-end
-// against hand-built Go values.
+// carries the marker shape the runtime emits. TestRunXAMLOutput covers
+// the marker emitted by the runtime itself.
 func TestXAMLStringMocked(t *testing.T) {
 	res := NewResult(map[string]any{
 		"TextView": map[string]any{
