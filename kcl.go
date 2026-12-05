@@ -57,6 +57,9 @@ type (
 	TestOptions        = testing.TestOptions
 	TestCaseInfo       = testing.TestCaseInfo
 	TestResult         = testing.TestResult
+	TestCoverageReport = testing.TestCoverageReport
+	FileCoverage       = testing.FileCoverage
+	CoverageSummary    = testing.CoverageSummary
 	KCLResult          = kcl.KCLResult
 	KCLResultList      = kcl.KCLResultList
 
