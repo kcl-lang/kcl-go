@@ -6,6 +6,8 @@ import (
 	"encoding/xml"
 	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml"
 )
 
 func TestConvert(t *testing.T) {
@@ -459,5 +461,111 @@ Button:
 	}
 	if !strings.Contains(got, "<android:id>plain</android:id>") {
 		t.Errorf("second doc should be plain child element, got: %s", got)
+	}
+}
+
+// TestConvertOrder verifies that child elements are rendered in a stable
+// order: ordered maps keep their key order and Go maps are sorted by key.
+// Go randomises map iteration, so each case is rendered repeatedly.
+func TestConvertOrder(t *testing.T) {
+	tests := []struct {
+		name string
+		data any
+		want string
+	}{
+		{
+			name: "Ordered map keeps key order",
+			data: yaml.MapSlice{
+				{Key: "name", Value: "app"},
+				{Key: "replicas", Value: 3},
+				{Key: "image", Value: "nginx"},
+				{Key: "env", Value: yaml.MapSlice{
+					{Key: "b", Value: "2"},
+					{Key: "a", Value: "1"},
+				}},
+			},
+			want: "<root><name>app</name><replicas>3</replicas><image>nginx</image><env><b>2</b><a>1</a></env></root>",
+		},
+		{
+			name: "Map is sorted by key",
+			data: map[string]any{
+				"name":     "app",
+				"replicas": 3,
+				"image":    "nginx",
+				"env":      map[string]any{"b": "2", "a": "1"},
+			},
+			want: "<root><env><a>1</a><b>2</b></env><image>nginx</image><name>app</name><replicas>3</replicas></root>",
+		},
+		{
+			name: "Map with interface{} keys is sorted by key",
+			data: map[any]any{"name": "app", "replicas": 3, "image": "nginx"},
+			want: "<root><image>nginx</image><name>app</name><replicas>3</replicas></root>",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for i := 0; i < 20; i++ {
+				got, err := Convert(tt.data)
+				if err != nil {
+					t.Fatalf("Convert() error = %v", err)
+				}
+				if string(got) != tt.want {
+					t.Fatalf("Convert() = %s, want %s", got, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// TestSingleStreamKeepDocumentOrder verifies that the YAML entry points
+// render child elements in the key order of the YAML document.
+func TestSingleStreamKeepDocumentOrder(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		out, err := Single("config:\n  name: app\n  replicas: 3\n  image: nginx\n")
+		if err != nil {
+			t.Fatalf("Single() error = %v", err)
+		}
+		want := `<?xml version="1.0" encoding="UTF-8"?>` + "\n" +
+			"<root><config><name>app</name><replicas>3</replicas><image>nginx</image></config></root>\n"
+		if string(out) != want {
+			t.Fatalf("Single() = %q, want %q", out, want)
+		}
+
+		out, err = Stream("---\nname: a\nkind: A\n---\nname: b\nkind: B\n")
+		if err != nil {
+			t.Fatalf("Stream() error = %v", err)
+		}
+		want = `<?xml version="1.0" encoding="UTF-8"?>` + "\n" +
+			"<results>\n" +
+			"  <root><name>a</name><kind>A</kind></root>\n" +
+			"  <root><name>b</name><kind>B</kind></root>\n" +
+			"</results>\n"
+		if string(out) != want {
+			t.Fatalf("Stream() = %q, want %q", out, want)
+		}
+	}
+}
+
+// TestAttrMarkerKeepsChildOrder verifies that taking the attributes out of
+// an element does not reorder the remaining child elements.
+func TestAttrMarkerKeepsChildOrder(t *testing.T) {
+	yamlDoc := `Button:
+  label: OK
+  __kcl_info_meta__: [android:id]
+  android:id: "@+id/btn"
+  enabled: true
+  action: submit
+`
+	for i := 0; i < 20; i++ {
+		out, err := Single(yamlDoc)
+		if err != nil {
+			t.Fatalf("Single() error = %v", err)
+		}
+		want := `<?xml version="1.0" encoding="UTF-8"?>` + "\n" +
+			`<root><Button android:id="@+id/btn"><label>OK</label><enabled>true</enabled><action>submit</action></Button></root>` + "\n"
+		if string(out) != want {
+			t.Fatalf("Single() = %q, want %q", out, want)
+		}
 	}
 }

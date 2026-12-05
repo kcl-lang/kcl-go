@@ -7,6 +7,11 @@
 // are emitted as `name="value"` attributes on the parent element instead of
 // as child elements. The marker key is consumed and never rendered.
 //
+// Child elements follow the key order of the input. Maps decoded with
+// yaml.UseOrderedMap (yaml.MapSlice), as Single and Stream do, keep the
+// order of the YAML document; Go maps carry no order, so their keys are
+// rendered sorted.
+//
 // This file is vendored from kcl-lang.io/cli with the marker support
 // layered on top.
 package xml
@@ -15,6 +20,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"sort"
 
 	"github.com/goccy/go-yaml"
 	yamlformat "kcl-lang.io/kcl-go/pkg/format/yaml"
@@ -50,7 +56,7 @@ func Convert(data any) ([]byte, error) {
 // Single converts a single YAML result to XML format.
 func Single(yamlResult string) ([]byte, error) {
 	var yamlData any
-	if err := yaml.UnmarshalWithOptions([]byte(yamlResult), &yamlData); err != nil {
+	if err := yaml.UnmarshalWithOptions([]byte(yamlResult), &yamlData, yaml.UseOrderedMap()); err != nil {
 		return nil, err
 	}
 	out, err := Convert(yamlData)
@@ -62,7 +68,7 @@ func Single(yamlResult string) ([]byte, error) {
 
 // Stream converts a YAML Stream to XML format with multiple root elements.
 func Stream(yamlResult string) ([]byte, error) {
-	docs, err := yamlformat.ParseStream(yamlResult)
+	docs, err := yamlformat.ParseStream(yamlResult, yaml.UseOrderedMap())
 	if err != nil {
 		return nil, err
 	}
@@ -92,15 +98,10 @@ func encodeValue(buf *bytes.Buffer, data any, key string) error {
 	if key != "" {
 		return encodeElement(buf, key, data)
 	}
+	if entries, isMap := mapEntries(data); isMap {
+		return encodeMapChildren(buf, entries)
+	}
 	switch v := data.(type) {
-	case map[string]any:
-		return encodeMapChildren(buf, v)
-	case map[any]any:
-		stringMap := make(map[string]any, len(v))
-		for k, val := range v {
-			stringMap[fmt.Sprintf("%v", k)] = val
-		}
-		return encodeMapChildren(buf, stringMap)
 	case []any:
 		for _, item := range v {
 			if err := encodeElement(buf, "item", item); err != nil {
@@ -122,14 +123,12 @@ func encodeValue(buf *bytes.Buffer, data any, key string) error {
 	}
 }
 
-// encodeMapChildren renders each (k, v) entry of `m` as a child element,
-// honouring the `__kcl_info_meta__` marker on `m` itself if it carries one.
-// The marker is consumed (not emitted as a child). When a child value is a
-// map that itself carries the marker, the marker drives attribute emission
-// on that child's element.
-func encodeMapChildren(buf *bytes.Buffer, m map[string]any) error {
-	for k, v := range m {
-		if err := encodeElement(buf, k, v); err != nil {
+// encodeMapChildren renders each entry as a child element, in order. When a
+// child value is a map that carries the marker, the marker drives attribute
+// emission on that child's element.
+func encodeMapChildren(buf *bytes.Buffer, entries []entry) error {
+	for _, e := range entries {
+		if err := encodeElement(buf, e.key, e.value); err != nil {
 			return err
 		}
 	}
@@ -145,8 +144,8 @@ func encodeMapChildren(buf *bytes.Buffer, m map[string]any) error {
 // always honoured at the schema-instance level (one element), never leaked
 // across siblings.
 func encodeElement(buf *bytes.Buffer, key string, value any) error {
-	stringMap, isMap := asStringMap(value)
-	attrs, children := splitAttrs(stringMap, isMap)
+	entries, isMap := mapEntries(value)
+	attrs, children := splitAttrs(entries)
 
 	buf.WriteString("<")
 	buf.WriteString(key)
@@ -163,11 +162,8 @@ func encodeElement(buf *bytes.Buffer, key string, value any) error {
 		// Render each remaining child as its own element. The marker is
 		// already removed from `children` (it is never re-checked here)
 		// and the attribute keys are excluded so we don't double-emit.
-		for _, childKey := range children {
-			childVal := stringMap[childKey]
-			if err := encodeElement(buf, childKey, childVal); err != nil {
-				return err
-			}
+		if err := encodeMapChildren(buf, children); err != nil {
+			return err
 		}
 	} else {
 		if err := encodeValue(buf, value, ""); err != nil {
@@ -181,48 +177,41 @@ func encodeElement(buf *bytes.Buffer, key string, value any) error {
 	return nil
 }
 
-// splitAttrs reads the `__kcl_info_meta__` marker from `m` and returns:
+// splitAttrs reads the `__kcl_info_meta__` marker from `entries` and
+// returns:
 //   - attrs: a map of attribute-name to attribute-value, sourced from the
-//     listed keys in `m`. Missing listed keys are silently skipped (the
+//     listed keys in `entries`. Missing listed keys are silently skipped (the
 //     renderer must not panic on absent names because `disable_none` /
 //     `query_paths` may filter them).
-//   - children: the keys of `m` to emit as child elements, in lexicographic
-//     order. The marker key is excluded.
+//   - children: the entries to emit as child elements, in their original
+//     order. The marker and the attribute entries are excluded.
 //
-// When `m` is nil (the value was not a map) or has no marker, attrs is nil
-// and children is empty; the caller falls back to scalar rendering.
-func splitAttrs(m map[string]any, isMap bool) (map[string]string, []string) {
-	if !isMap {
-		return nil, nil
-	}
-	raw, ok := m[InfoMetaAttr]
-	if !ok {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
+// Without a marker, attrs is empty and children holds every entry.
+func splitAttrs(entries []entry) (map[string]string, []entry) {
+	values := make(map[string]any, len(entries))
+	var names []string
+	for _, e := range entries {
+		values[e.key] = e.value
+		if e.key == InfoMetaAttr {
+			names = toStringList(e.value)
 		}
-		return nil, keys
 	}
-	names := toStringList(raw)
 	attrs := make(map[string]string, len(names))
 	for _, name := range names {
-		if v, ok := m[name]; ok && v != nil {
+		if v, ok := values[name]; ok && v != nil {
 			attrs[name] = fmt.Sprintf("%v", v)
 		}
 	}
-	childSet := make(map[string]struct{}, len(m))
-	children := make([]string, 0, len(m))
-	for k := range m {
-		if k == InfoMetaAttr {
+	children := make([]entry, 0, len(entries))
+	for _, e := range entries {
+		if e.key == InfoMetaAttr {
 			continue
 		}
-		if _, isAttr := attrs[k]; isAttr {
+		if _, isAttr := attrs[e.key]; isAttr {
 			continue
 		}
-		childSet[k] = struct{}{}
-		children = append(children, k)
+		children = append(children, e)
 	}
-	_ = childSet
 	return attrs, children
 }
 
@@ -249,22 +238,42 @@ func toStringList(v any) []string {
 	}
 }
 
-// asStringMap normalises both map[string]any and map[any]any into a
-// map[string]any and reports whether `data` is a map at all. When `data`
-// is not a map the returned map is nil and `isMap` is false.
-func asStringMap(data any) (map[string]any, bool) {
+// entry is a key/value pair of a map, in the order it is rendered.
+type entry struct {
+	key   string
+	value any
+}
+
+// mapEntries returns the entries of `data` in rendering order and reports
+// whether `data` is a map at all. A yaml.MapSlice keeps the key order of the
+// YAML document it was decoded from. Go maps carry no order, so their
+// entries are sorted by key to keep the output deterministic.
+func mapEntries(data any) ([]entry, bool) {
+	var entries []entry
 	switch m := data.(type) {
-	case map[string]any:
-		return m, true
-	case map[any]any:
-		out := make(map[string]any, len(m))
-		for k, v := range m {
-			out[fmt.Sprintf("%v", k)] = v
+	case yaml.MapSlice:
+		entries = make([]entry, 0, len(m))
+		for _, item := range m {
+			entries = append(entries, entry{key: fmt.Sprintf("%v", item.Key), value: item.Value})
 		}
-		return out, true
+		return entries, true
+	case map[string]any:
+		entries = make([]entry, 0, len(m))
+		for k, v := range m {
+			entries = append(entries, entry{key: k, value: v})
+		}
+	case map[any]any:
+		entries = make([]entry, 0, len(m))
+		for k, v := range m {
+			entries = append(entries, entry{key: fmt.Sprintf("%v", k), value: v})
+		}
 	default:
 		return nil, false
 	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].key < entries[j].key
+	})
+	return entries, true
 }
 
 // sortedKeys returns the keys of m in lexicographic order. Attribute order is

@@ -12,8 +12,9 @@ import (
 )
 
 // ParseStream parses a YAML Stream (multiple documents separated by ---) into a list of documents.
-func ParseStream(yamlResult string) ([]any, error) {
-	decoder := yaml.NewDecoder(strings.NewReader(yamlResult))
+// The decode options apply to every document, e.g. yaml.UseOrderedMap to keep the key order.
+func ParseStream(yamlResult string, opts ...yaml.DecodeOption) ([]any, error) {
+	decoder := yaml.NewDecoder(strings.NewReader(yamlResult), opts...)
 	var docs []any
 	for {
 		var doc any
@@ -26,7 +27,7 @@ func ParseStream(yamlResult string) ([]any, error) {
 	if len(docs) == 0 {
 		// If no stream documents found, treat as single document
 		var singleDoc any
-		if err := yaml.UnmarshalWithOptions([]byte(yamlResult), &singleDoc); err != nil {
+		if err := yaml.UnmarshalWithOptions([]byte(yamlResult), &singleDoc, opts...); err != nil {
 			return nil, err
 		}
 		docs = append(docs, singleDoc)
