@@ -124,6 +124,45 @@ three = hello.add(1,2)  # hello.add is written by Go
 
 > Note: CGO is required when using plugins
 
+## Render Schema Attributes as XML Attributes
+
+Decorate schema attributes with `@info(type="attr")` and run the code with `kcl.WithOutputFormat("xaml")` to render them as XML attributes of their schema instance instead of child elements, e.g. for Android layout files:
+
+```go
+package main
+
+import (
+	"fmt"
+
+	kcl "kcl-lang.io/kcl-go"
+)
+
+func main() {
+	xaml := kcl.MustRun("main.k", kcl.WithCode(code), kcl.WithOutputFormat("xaml")).GetRawXamlResult()
+	fmt.Print(xaml)
+}
+
+const code = `
+schema TextView:
+    @info(type="attr")
+    "android:id": str
+    @info(type="attr")
+    "android:text": str
+
+view = TextView {
+    "android:id" = "@+id/username"
+    "android:text" = "Username"
+}
+`
+```
+
+Output:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<root><view android:id="@+id/username" android:text="Username"></view></root>
+```
+
 ## Documents
 
 See the [KCL website](https://kcl-lang.io)
