@@ -3,6 +3,7 @@ package testing
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -68,7 +69,29 @@ func (r PrettyReporter) Report(result *TestResult) error {
 		fmt.Fprintln(r.Output, "SKIPPED:", fmt.Sprintf("%d/%d", skip, total))
 	}
 
+	if result.Coverage != nil && len(result.Coverage.Files) > 0 {
+		r.reportCoverage(result.Coverage)
+	}
+
 	return nil
+}
+
+// reportCoverage prints the coverage summary line followed by one line per
+// file, sorted by filename, in the same format as the report of the
+// FormatTestReport API of the KCL test tool.
+func (r PrettyReporter) reportCoverage(coverage *TestCoverageReport) {
+	summary := coverage.Summary
+	fmt.Fprintf(r.Output, "Coverage: %.1f%% (%d/%d) lines\n", summary.Percent, summary.Covered, summary.Executable)
+
+	filenames := make([]string, 0, len(coverage.Files))
+	for filename := range coverage.Files {
+		filenames = append(filenames, filename)
+	}
+	sort.Strings(filenames)
+	for _, filename := range filenames {
+		file := coverage.Files[filename]
+		fmt.Fprintf(r.Output, "  %s: %d/%d (%.1f%%)\n", filename, len(file.CoveredLines), len(file.ExecutableLines), file.Percent())
+	}
 }
 
 func (r PrettyReporter) hl() {
