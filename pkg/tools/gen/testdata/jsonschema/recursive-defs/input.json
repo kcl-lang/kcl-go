@@ -1,0 +1,80 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://example.com/schemas/filesystem.json",
+	"type": "object",
+	"properties": {
+		"root": {
+			"$ref": "#/$defs/directory"
+		}
+	},
+	"$defs": {
+		"directory": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"parent": {
+					"$ref": "#/$defs/directory"
+				},
+				"directories": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/directory"
+					}
+				},
+				"mounts": {
+					"type": "object",
+					"additionalProperties": {
+						"$ref": "#/$defs/directory"
+					}
+				},
+				"files": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/file"
+					}
+				},
+				"next": {
+					"oneOf": [
+						{
+							"$ref": "#/$defs/directory"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"tags": {
+					"$ref": "#/$defs/tags"
+				}
+			},
+			"required": ["name"]
+		},
+		"file": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"directory": {
+					"$ref": "#/$defs/directory"
+				}
+			},
+			"required": ["name"]
+		},
+		"tags": {
+			"type": "array",
+			"items": {
+				"anyOf": [
+					{
+						"type": "string"
+					},
+					{
+						"$ref": "#/$defs/tags"
+					}
+				]
+			}
+		}
+	}
+}

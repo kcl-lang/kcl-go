@@ -51,3 +51,41 @@ func TestGenKclFromJsonSchemaNullableIfThen(t *testing.T) {
 		}
 	}
 }
+
+// TestGenKclFromJsonSchemaRecursive executes the schemas generated for
+// recursive JSON Schemas, a `"$ref": "#"` to the document root and `$ref`s
+// back to a `$defs` entry, and asserts that the recursive attributes accept
+// nested values and type-check them at every depth.
+func TestGenKclFromJsonSchemaRecursive(t *testing.T) {
+	cases := []struct {
+		input    string
+		instance string
+		wantErr  bool
+	}{
+		{"recursive-root", `x = Category{name = "a", parent = {name = "root"}, subcategories = [{name = "b", subcategories = [{name = "c"}]}]}`, false},
+		{"recursive-root", `x = Category{name = "a", subcategories = [{name = "b", subcategories = [{name = 1}]}]}`, true},
+		{"recursive-root", `x = Category{name = "a", parent = {}}`, true},
+		{"recursive-defs", `x = Filesystem{root = {
+    name = "/"
+    directories = [{name = "home", parent = {name = "/"}, directories = [{name = "user"}]}]
+    mounts = {data = {name = "data", mounts = {backup = {name = "backup"}}}}
+    files = [{name = "README", directory = {name = "/"}}]
+    next = {name = "other", next = None}
+    tags = ["a", ["b", ["c"]]]
+}}`, false},
+		{"recursive-defs", `x = Filesystem{root = {name = "/", mounts = {data = {name = "data", mounts = {backup = {name = 1}}}}}}`, true},
+		{"recursive-defs", `x = Filesystem{root = {name = "/", files = [{name = "README", directory = {}}]}}`, true},
+		{"recursive-defs", `x = Filesystem{root = {name = "/", next = {name = "other", next = {name = 1}}}}`, true},
+	}
+	for _, c := range cases {
+		input := filepath.Join("testdata", "jsonschema", c.input, "input.json")
+		var buf bytes.Buffer
+		if err := GenKcl(&buf, input, nil, &GenKclOptions{Mode: ModeJsonSchema}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := kcl.Run("test.k", kcl.WithCode(buf.String()+"\n"+c.instance))
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: %s: err=%v, wantErr=%v", c.input, c.instance, err, c.wantErr)
+		}
+	}
+}
