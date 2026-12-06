@@ -178,6 +178,15 @@ type TestResult = api.TestResult
 // Message representing information about a single test case.
 type TestCaseInfo = api.TestCaseInfo
 
+// Message representing the line coverage of a single source file.
+type FileCoverage = api.FileCoverage
+
+// Message representing the aggregated line coverage of a test run.
+type TestCoverageReport = api.TestCoverageReport
+
+// Message representing the roll-up of a test coverage report.
+type CoverageSummary = api.CoverageSummary
+
 // Message for format test report request arguments.
 type FormatTestReportArgs = api.FormatTestReportArgs
 

@@ -163,6 +163,70 @@ Output:
 <root><view android:id="@+id/username" android:text="Username"></view></root>
 ```
 
+## Test KCL Code with Go SDK
+
+`kcl.Test` runs the `test_*` lambdas in the `*_test.k` files of KCL packages. Set `Coverage` to collect line coverage while the tests run, and `EvalOnce` to evaluate each package once for all of its test cases instead of once per case:
+
+```go
+package main
+
+import (
+	"os"
+
+	kcl "kcl-lang.io/kcl-go"
+	"kcl-lang.io/kcl-go/pkg/tools/testing"
+)
+
+func main() {
+	result, err := kcl.Test(&kcl.TestOptions{
+		PkgList:  []string{"./..."},
+		Coverage: true,
+	})
+	if err != nil {
+		panic(err)
+	}
+	testing.DefaultReporter(os.Stdout).Report(&result)
+}
+```
+
+For a package with these files:
+
+```python
+# lib.k
+grade = lambda score: int -> str {
+    result = "C"
+    if score >= 90:
+        result = "A"
+    elif score >= 50:
+        result = "B"
+    result
+}
+
+# lib_test.k
+test_grade_a = lambda {
+    assert grade(95) == "A"
+}
+
+test_grade_c = lambda {
+    assert grade(10) == "C"
+}
+```
+
+Output:
+
+```
+test_grade_a: PASS (25ms)
+test_grade_c: PASS (1ms)
+--------------------------------------------------------------------------------
+PASS: 2/2
+Coverage: 92.9% (13/14) lines
+  /path/to/pkg/_kcl_test_67204.k: 3/3 (100.0%)
+  /path/to/pkg/lib.k: 6/7 (85.7%)
+  /path/to/pkg/lib_test.k: 4/4 (100.0%)
+```
+
+The report also counts the `_kcl_test_*.k` main file that the test tool generates to run the cases. `result.Coverage` holds the covered lines, executable lines and per-line hit counts of each file plus the summary, and the `LineHits` of each `result.Info` entry list the lines that test case entered.
+
 ## Documents
 
 See the [KCL website](https://kcl-lang.io)
