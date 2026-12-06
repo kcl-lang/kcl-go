@@ -1,0 +1,22 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://example.com/schemas/category.json",
+	"description": "A category in a category tree.",
+	"type": "object",
+	"properties": {
+		"name": {
+			"type": "string"
+		},
+		"parent": {
+			"description": "The parent category.",
+			"$ref": "#"
+		},
+		"subcategories": {
+			"type": "array",
+			"items": {
+				"$ref": "#"
+			}
+		}
+	},
+	"required": ["name"]
+}

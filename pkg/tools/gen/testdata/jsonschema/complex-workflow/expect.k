@@ -576,7 +576,7 @@ schema WorkflowJobsPatternProperties0OneOf0StrategyMatrixAdditionalPropertiesOne
     WorkflowJobsPatternProperties0OneOf0StrategyMatrixAdditionalPropertiesOneOf0Items0OneOf3
     """
 
-    [...str]: any
+    [...str]: str | float | bool | WorkflowJobsPatternProperties0OneOf0StrategyMatrixAdditionalPropertiesOneOf0Items0OneOf3 | [any]
 
 schema WorkflowJobsPatternProperties0OneOf0StrategyMatrixOneOf0:
     r"""
@@ -597,7 +597,7 @@ schema WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items
     WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3
     """
 
-    [...str]: str | float | bool | any | [str | float | bool | any | any]
+    [...str]: str | float | bool | WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3 | [str | float | bool | WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3 | any]
 
 schema WorkflowJobsPatternProperties0OneOf1SecretsOneOf0OneOf0:
     r"""
