@@ -65,39 +65,19 @@ func newKclGenerator(opts *GenKclOptions) *kclGenerator {
 	}
 }
 
+// GenSchema translates the file to KCL code. With ModeAuto, the mode is
+// detected for this file only and k.opts is left unchanged, so the same
+// options can be used for files of different formats.
 func (k *kclGenerator) GenSchema(w io.Writer, filename string, src any) error {
-	if k.opts.Mode == ModeAuto {
-		code, err := source.ReadSource(filename, src)
-		if err != nil {
+	mode := k.opts.Mode
+	if mode == ModeAuto {
+		var err error
+		if mode, err = detectMode(filename, src); err != nil {
 			return err
-		}
-		codeStr := string(code)
-		switch filepath.Ext(filename) {
-		case ".json":
-			switch {
-			case strings.Contains(codeStr, "$schema"):
-				k.opts.Mode = ModeJsonSchema
-			case strings.Contains(codeStr, "\"provider_schemas\""):
-				k.opts.Mode = ModeTerraformSchema
-			default:
-				k.opts.Mode = ModeJson
-			}
-		case ".yaml", "yml":
-			k.opts.Mode = ModeYaml
-		case ".toml":
-			k.opts.Mode = ModeToml
-		case ".go":
-			k.opts.Mode = ModeGoStruct
-		case ".proto":
-			k.opts.Mode = ModeProto
-		case ".textproto":
-			k.opts.Mode = ModeTextProto
-		default:
-			return errors.New("failed to detect mode")
 		}
 	}
 
-	switch k.opts.Mode {
+	switch mode {
 	case ModeGoStruct:
 		return k.genSchemaFromGoStruct(w, filename, src)
 	case ModeJsonSchema:
@@ -114,5 +94,38 @@ func (k *kclGenerator) GenSchema(w io.Writer, filename string, src any) error {
 		return k.genKclFromProto(w, filename, src)
 	default:
 		return errors.New("unknown mode")
+	}
+}
+
+// detectMode detects the mode of the file from its extension, ignoring case,
+// and for a JSON file also from its content.
+func detectMode(filename string, src any) (Mode, error) {
+	code, err := source.ReadSource(filename, src)
+	if err != nil {
+		return ModeAuto, err
+	}
+	codeStr := string(code)
+	switch strings.ToLower(filepath.Ext(filename)) {
+	case ".json":
+		switch {
+		case strings.Contains(codeStr, "$schema"):
+			return ModeJsonSchema, nil
+		case strings.Contains(codeStr, "\"provider_schemas\""):
+			return ModeTerraformSchema, nil
+		default:
+			return ModeJson, nil
+		}
+	case ".yaml", ".yml":
+		return ModeYaml, nil
+	case ".toml":
+		return ModeToml, nil
+	case ".go":
+		return ModeGoStruct, nil
+	case ".proto":
+		return ModeProto, nil
+	case ".textproto":
+		return ModeTextProto, nil
+	default:
+		return ModeAuto, errors.New("failed to detect mode")
 	}
 }
