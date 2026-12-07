@@ -1,7 +1,6 @@
 package gen
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -45,119 +44,172 @@ func (k *kclGenerator) genKclFromProto(w io.Writer, filename string, src any) er
 	if err != nil {
 		return fmt.Errorf(`error parsing proto file %v: %v`, filename, err)
 	}
-	builder := bufio.NewWriter(w)
-	k.genKclFromProtoDef(builder, definitions)
-	if err = builder.Flush(); err != nil {
-		return err
+	// Convert the whole file before writing anything, so that a field type
+	// that can't be converted doesn't leave partial KCL code in w.
+	var buf bytes.Buffer
+	if err = newProtoGenerator(k.opts).genKclFromProtoDef(&buf, definitions); err != nil {
+		return fmt.Errorf(`error converting proto file %v: %w`, filename, err)
 	}
-	return nil
+	_, err = buf.WriteTo(w)
+	return err
 }
 
-// genKclFromProto converts the .proto config to KCL schema.
-func (k *kclGenerator) genKclFromProtoDef(builder *bufio.Writer, definitions *proto.Proto) error {
+// protoType is the KCL conversion of a message or enum declared in a .proto
+// file.
+type protoType struct {
+	// name is the name of the KCL schema or type alias generated for the
+	// declaration. The name of a nested declaration is prefixed with the
+	// names of its enclosing messages, e.g. `Outer_Inner` for the message
+	// `Inner` declared in the message `Outer`.
+	name string
+	// kclType is the KCL type of the fields declared with this type: the
+	// schema name of a message, or the union of the values of an enum.
+	kclType string
+}
+
+// protoOneOfSchema is the KCL schema generated for a field of a oneof.
+type protoOneOfSchema struct {
+	name      string
+	fieldName string
+	fieldType string
+}
+
+// protoGenerator converts the definitions of a .proto file to KCL schemas and
+// type aliases.
+type protoGenerator struct {
+	opts      *GenKclOptions
+	lineBreak string
+	// types maps the fully-qualified name of every message and enum declared
+	// in the file, e.g. `pkg.Outer.Inner`, to its KCL conversion.
+	types map[string]protoType
+	// fullNames maps the KCL name of every declaration in types back to its
+	// fully-qualified name.
+	fullNames map[string]string
+	// oneOfSchemas are the schemas generated for the fields of oneofs. They
+	// are written after all other declarations.
+	oneOfSchemas []protoOneOfSchema
+}
+
+func newProtoGenerator(opts *GenKclOptions) *protoGenerator {
 	lineBreak := "\n"
 	if runtime.GOOS == "windows" {
 		lineBreak = "\r\n"
 	}
-	fieldTypeMap := k.genFieldTypeMap(definitions)
-	var oneOfSchemas []proto.Visitee
-	for _, definition := range definitions.Elements {
-		switch def := definition.(type) {
+	return &protoGenerator{
+		opts:      opts,
+		lineBreak: lineBreak,
+		types:     make(map[string]protoType),
+		fullNames: make(map[string]string),
+	}
+}
+
+// genKclFromProtoDef converts the definitions of a .proto file to KCL schema.
+func (g *protoGenerator) genKclFromProtoDef(w *bytes.Buffer, definitions *proto.Proto) error {
+	var pkg string
+	for _, element := range definitions.Elements {
+		if p, ok := element.(*proto.Package); ok {
+			pkg = p.Name
+		}
+	}
+	if err := g.collectTypes(definitions.Elements, pkg, ""); err != nil {
+		return err
+	}
+	if err := g.genDefinitions(w, definitions.Elements, pkg); err != nil {
+		return err
+	}
+	for _, oneOfSchema := range g.oneOfSchemas {
+		w.WriteString("schema ")
+		w.WriteString(oneOfSchema.name)
+		w.WriteString(":")
+		w.WriteString(g.lineBreak)
+		w.WriteString("    ")
+		w.WriteString(oneOfSchema.fieldName)
+		w.WriteString(": ")
+		w.WriteString(oneOfSchema.fieldType)
+		w.WriteString(g.lineBreak)
+		w.WriteString(g.lineBreak)
+	}
+	return nil
+}
+
+// collectTypes records the KCL conversion of the messages and enums declared
+// in elements, including the nested ones. scope is the fully-qualified name
+// of the package or message that declares elements, and prefix is the KCL
+// name of that message, or empty at the top level.
+func (g *protoGenerator) collectTypes(elements []proto.Visitee, scope, prefix string) error {
+	for _, element := range elements {
+		switch def := element.(type) {
+		case *proto.Message:
+			if def.IsExtend {
+				continue
+			}
+			fullName := protoFullName(scope, def.Name)
+			name := protoKclName(prefix, def.Name)
+			if err := g.addType(fullName, protoType{name: name, kclType: name}); err != nil {
+				return err
+			}
+			if err := g.collectTypes(def.Elements, fullName, name); err != nil {
+				return err
+			}
+		case *proto.Enum:
+			var values []string
+			for _, e := range def.Elements {
+				v, ok := e.(*proto.EnumField)
+				if !ok {
+					continue
+				}
+				value := fmt.Sprintf(`"%v"`, v.Name)
+				if g.opts.UseIntegersForNumbers {
+					value = strconv.Itoa(v.Integer)
+				}
+				values = append(values, value)
+			}
+			fullName := protoFullName(scope, def.Name)
+			name := protoKclName(prefix, def.Name)
+			if err := g.addType(fullName, protoType{name: name, kclType: strings.Join(values, " | ")}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// addType records t as the KCL conversion of the message or enum fullName.
+func (g *protoGenerator) addType(fullName string, t protoType) error {
+	if other, ok := g.fullNames[t.name]; ok {
+		return fmt.Errorf(`"%v" and "%v" both convert to the KCL name "%v"`, other, fullName, t.name)
+	}
+	g.fullNames[t.name] = fullName
+	g.types[fullName] = t
+	return nil
+}
+
+// genDefinitions writes the KCL code of the messages and enums declared in
+// elements, each one followed by the messages and enums nested in it. scope
+// is the fully-qualified name of the package or message that declares
+// elements.
+func (g *protoGenerator) genDefinitions(w *bytes.Buffer, elements []proto.Visitee, scope string) error {
+	for _, element := range elements {
+		switch def := element.(type) {
 		// Convert proto message to kcl schema
 		case *proto.Message:
-			builder.WriteString("schema ")
-			builder.WriteString(def.Name)
-			builder.WriteString(":")
-			builder.WriteString(lineBreak)
-
-			for _, element := range def.Elements {
-				switch field := element.(type) {
-				case *proto.NormalField:
-					builder.WriteString("    ")
-					builder.WriteString(field.Name)
-					if field.Optional {
-						builder.WriteString("?")
-					}
-					builder.WriteString(": ")
-
-					if field.Repeated {
-						builder.WriteString("[")
-					}
-
-					fieldType, err := getFieldType(fieldTypeMap, field.Type)
-					if err != nil {
-						return err
-					}
-					builder.WriteString(fieldType)
-
-					if field.Repeated {
-						builder.WriteString("]")
-					}
-					builder.WriteString(lineBreak)
-				case *proto.Oneof:
-					builder.WriteString("    ")
-					builder.WriteString(field.Name)
-					builder.WriteString(": ")
-					elementsLen := len(field.Elements) - 1
-					for i, element := range field.Elements {
-						switch v := element.(type) {
-						case *proto.OneOfField:
-							oneOfSchemaName := fmt.Sprintf("%s%sOneOf%v", def.Name, strcase.ToCamel(field.Name), i)
-							builder.WriteString(oneOfSchemaName)
-							if elementsLen > i {
-								builder.WriteString(` | `)
-							}
-							oneOfSchemas = append(oneOfSchemas, &proto.Message{
-								Name:     oneOfSchemaName,
-								Elements: []proto.Visitee{&proto.NormalField{Field: v.Field}},
-							})
-						}
-					}
-					builder.WriteString(lineBreak)
-				case *proto.MapField:
-					builder.WriteString("    ")
-					builder.WriteString(field.Name)
-					builder.WriteString(": {")
-					keyType, err := getFieldType(fieldTypeMap, field.KeyType)
-					if err != nil {
-						return err
-					}
-					builder.WriteString(keyType)
-					builder.WriteString(":")
-					fieldType, err := getFieldType(fieldTypeMap, field.Type)
-					if err != nil {
-						return err
-					}
-					builder.WriteString(fieldType)
-					builder.WriteString("}")
-					builder.WriteString(lineBreak)
-				}
+			if def.IsExtend {
+				// An extension adds fields to a message that is usually
+				// declared in another file, which a KCL schema can't express.
+				logger.GetLogger().Warningf("unsupported extend statement for %v", def.Name)
+				continue
 			}
-
-			builder.WriteString(lineBreak)
+			if err := g.genMessage(w, def, protoFullName(scope, def.Name)); err != nil {
+				return err
+			}
 		// Convert proto enum to kcl type alias
 		case *proto.Enum:
-			elementsLen := len(def.Elements) - 1
-			builder.WriteString("type ")
-			builder.WriteString(def.Name)
-			builder.WriteString(" = ")
-			for i, element := range def.Elements {
-				switch v := element.(type) {
-				case *proto.EnumField:
-					value := fmt.Sprintf(`"%v"`, v.Name)
-					if k.opts.UseIntegersForNumbers {
-						value = strconv.Itoa(v.Integer)
-					}
-
-					builder.WriteString(value)
-					if elementsLen > i {
-						builder.WriteString(` | `)
-					}
-
-					fieldTypeMap[v.Name] = v.Name
-				}
-			}
-			builder.WriteString(lineBreak)
+			t := g.types[protoFullName(scope, def.Name)]
+			w.WriteString("type ")
+			w.WriteString(t.name)
+			w.WriteString(" = ")
+			w.WriteString(t.kclType)
+			w.WriteString(g.lineBreak)
 		// TODO: Import node on multi proto files
 		case *proto.Import:
 			if def.Filename != pbTypAnyPkgPath {
@@ -165,57 +217,125 @@ func (k *kclGenerator) genKclFromProtoDef(builder *bufio.Writer, definitions *pr
 			}
 		}
 	}
-	if len(oneOfSchemas) > 0 {
-		k.genKclFromProtoDef(builder, &proto.Proto{
-			Elements: oneOfSchemas,
-		})
-	}
 	return nil
 }
 
-func (k *kclGenerator) genFieldTypeMap(definitions *proto.Proto) map[string]string {
-	fieldTypeMap := make(map[string]string)
-	for key, value := range defaultFieldTypeMap {
-		fieldTypeMap[key] = value
-	}
+// genMessage writes the KCL schema of the message def, whose fully-qualified
+// name is fullName, followed by the messages and enums nested in it.
+func (g *protoGenerator) genMessage(w *bytes.Buffer, def *proto.Message, fullName string) error {
+	name := g.types[fullName].name
+	w.WriteString("schema ")
+	w.WriteString(name)
+	w.WriteString(":")
+	w.WriteString(g.lineBreak)
 
-	for _, definition := range definitions.Elements {
-		switch visitee := definition.(type) {
-		case *proto.Message:
-			fieldTypeMap[visitee.Name] = visitee.Name
-		case *proto.Enum:
-			var builder strings.Builder
-			elementsLen := len(visitee.Elements) - 1
-			for i, e := range visitee.Elements {
-				v, ok := e.(*proto.EnumField)
+	for _, element := range def.Elements {
+		switch field := element.(type) {
+		case *proto.NormalField:
+			fieldType, err := g.resolveType(fullName, field.Type)
+			if err != nil {
+				return err
+			}
+			w.WriteString("    ")
+			w.WriteString(field.Name)
+			if field.Optional {
+				w.WriteString("?")
+			}
+			w.WriteString(": ")
+			if field.Repeated {
+				w.WriteString("[")
+			}
+			w.WriteString(fieldType)
+			if field.Repeated {
+				w.WriteString("]")
+			}
+			w.WriteString(g.lineBreak)
+		case *proto.Oneof:
+			var oneOfSchemaNames []string
+			for i, element := range field.Elements {
+				oneOfField, ok := element.(*proto.OneOfField)
 				if !ok {
 					continue
 				}
-
-				value := fmt.Sprintf(`"%v"`, v.Name)
-				if k.opts.UseIntegersForNumbers {
-					value = strconv.Itoa(v.Integer)
+				fieldType, err := g.resolveType(fullName, oneOfField.Type)
+				if err != nil {
+					return err
 				}
-
-				builder.WriteString(value)
-				if elementsLen > i {
-					builder.WriteString(` | `)
-				}
-
-				fieldTypeMap[v.Name] = v.Name
+				oneOfSchemaName := fmt.Sprintf("%s%sOneOf%v", name, strcase.ToCamel(field.Name), i)
+				oneOfSchemaNames = append(oneOfSchemaNames, oneOfSchemaName)
+				g.oneOfSchemas = append(g.oneOfSchemas, protoOneOfSchema{
+					name:      oneOfSchemaName,
+					fieldName: oneOfField.Name,
+					fieldType: fieldType,
+				})
 			}
-			fieldTypeMap[visitee.Name] = builder.String()
+			w.WriteString("    ")
+			w.WriteString(field.Name)
+			w.WriteString(": ")
+			w.WriteString(strings.Join(oneOfSchemaNames, " | "))
+			w.WriteString(g.lineBreak)
+		case *proto.MapField:
+			keyType, err := g.resolveType(fullName, field.KeyType)
+			if err != nil {
+				return err
+			}
+			fieldType, err := g.resolveType(fullName, field.Type)
+			if err != nil {
+				return err
+			}
+			w.WriteString("    ")
+			w.WriteString(field.Name)
+			w.WriteString(": {")
+			w.WriteString(keyType)
+			w.WriteString(":")
+			w.WriteString(fieldType)
+			w.WriteString("}")
+			w.WriteString(g.lineBreak)
 		}
 	}
 
-	return fieldTypeMap
+	w.WriteString(g.lineBreak)
+	return g.genDefinitions(w, def.Elements, fullName)
 }
 
-func getFieldType(fieldTypeMap map[string]string, fieldType string) (string, error) {
-	value, ok := fieldTypeMap[fieldType]
-	if !ok {
-		return "", fmt.Errorf(`this "%v" is not currently supported`, fieldType)
+// resolveType returns the KCL type of a field declared with the type typ in
+// the message whose fully-qualified name is scope. Like protoc, it looks typ
+// up in scope first and then in each enclosing scope up to the root, unless
+// typ is fully-qualified with a leading dot.
+func (g *protoGenerator) resolveType(scope, typ string) (string, error) {
+	name := typ
+	if strings.HasPrefix(name, ".") {
+		name, scope = name[1:], ""
 	}
+	if kclType, ok := defaultFieldTypeMap[name]; ok {
+		return kclType, nil
+	}
+	for {
+		if t, ok := g.types[protoFullName(scope, name)]; ok {
+			return t.kclType, nil
+		}
+		if scope == "" {
+			return "", fmt.Errorf(`this "%v" is not currently supported`, typ)
+		}
+		scope = scope[:max(strings.LastIndex(scope, "."), 0)]
+	}
+}
 
-	return value, nil
+// protoFullName returns the fully-qualified name of the declaration name in
+// scope, the fully-qualified name of a package or message.
+func protoFullName(scope, name string) string {
+	if scope == "" {
+		return name
+	}
+	return scope + "." + name
+}
+
+// protoKclName returns the KCL name of the declaration name nested in the
+// message whose KCL name is prefix. It mirrors the Go names that
+// protoc-gen-go generates for nested declarations, e.g. `Outer_Inner`.
+func protoKclName(prefix, name string) string {
+	if prefix == "" {
+		return name
+	}
+	return prefix + "_" + name
 }

@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package demo.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/descriptor.proto";
+
+message Deployment {
+    message Container {
+        enum PullPolicy {
+            ALWAYS = 0;
+            IF_NOT_PRESENT = 1;
+            NEVER = 2;
+            reserved 3;
+        }
+
+        // Shadows the top-level Port inside Container.
+        message Port {
+            int32 container_port = 1;
+            string protocol = 2;
+        }
+
+        string image = 1;
+        PullPolicy pull_policy = 2;
+        repeated Port ports = 3;
+        map<string, .demo.v1.EnvVar> env = 4;
+    }
+
+    string name = 1;
+    repeated Container containers = 2;
+    optional demo.v1.Strategy strategy = 3;
+    oneof source {
+        Container template = 4;
+        string template_ref = 5;
+        option (exclusive) = true;
+    }
+    google.protobuf.Any metadata = 6;
+    Port service_port = 7;
+}
+
+message Strategy {
+    enum Kind {
+        ROLLING_UPDATE = 0;
+        RECREATE = 1;
+    }
+
+    Kind kind = 1;
+    Deployment.Container.PullPolicy default_pull_policy = 2;
+}
+
+message EnvVar {
+    string value = 1;
+}
+
+message Port {
+    string name = 1;
+    int32 number = 2;
+}
+
+extend google.protobuf.OneofOptions {
+    bool exclusive = 50000;
+}
