@@ -171,6 +171,75 @@ schema TypeMeta:
 	assert2.Equal(t, strings.ReplaceAll(kclCode, "\r\n", "\n"), strings.ReplaceAll(expectedKclCodeFromField, "\r\n", "\n"))
 }
 
+// autoModeJsonSchema is a JSON Schema that ModeAuto detects by its `$schema`
+// keyword.
+const autoModeJsonSchema = `{"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "properties": {"name": {"type": "string"}}}`
+
+// TestGenKclAutoMode checks that ModeAuto converts a file like the mode that
+// matches its extension, ignoring case, and for a JSON file its content.
+func TestGenKclAutoMode(t *testing.T) {
+	cases := []struct {
+		filename string
+		src      string
+		mode     Mode
+	}{
+		{"data.json", `{"name": "kcl"}`, ModeJson},
+		{"DATA.JSON", `{"name": "kcl"}`, ModeJson},
+		{"schema.json", autoModeJsonSchema, ModeJsonSchema},
+		{"data.yaml", "name: kcl\n", ModeYaml},
+		{"data.yml", "name: kcl\n", ModeYaml},
+		{"DATA.YML", "name: kcl\n", ModeYaml},
+		{"data.toml", "name = \"kcl\"\n", ModeToml},
+		{"message.proto", "syntax = \"proto3\";\nmessage Message {\n    string name = 1;\n}\n", ModeProto},
+	}
+	for _, c := range cases {
+		t.Run(c.filename, func(t *testing.T) {
+			var expect bytes.Buffer
+			if err := GenKcl(&expect, c.filename, c.src, &GenKclOptions{Mode: c.mode}); err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			if err := GenKcl(&buf, c.filename, c.src, &GenKclOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			assert2.Equal(t, expect.String(), buf.String())
+		})
+	}
+
+	var buf bytes.Buffer
+	assert2.EqualError(t, GenKcl(&buf, "data.txt", "name: kcl\n", &GenKclOptions{}), "failed to detect mode")
+}
+
+// TestGenKclAutoModeReusedOptions converts files of different formats with
+// the same options, as `kcl import schema.json data.json data.yml` does. The
+// mode detected for one file must not stick to the options and be used for
+// the next one.
+func TestGenKclAutoModeReusedOptions(t *testing.T) {
+	files := []struct {
+		filename string
+		src      string
+		mode     Mode
+	}{
+		{"schema.json", autoModeJsonSchema, ModeJsonSchema},
+		{"data.json", `{"name": "kcl"}`, ModeJson},
+		{"data.yml", "name: kcl\nreplicas: 2\n", ModeYaml},
+		{"data.toml", "name = \"kcl\"\n", ModeToml},
+	}
+	opts := &GenKclOptions{}
+	for _, f := range files {
+		var expect bytes.Buffer
+		if err := GenKcl(&expect, f.filename, f.src, &GenKclOptions{Mode: f.mode}); err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := GenKcl(&buf, f.filename, f.src, opts); err != nil {
+			t.Fatalf("%s: %v", f.filename, err)
+		}
+		assert2.Equal(t, expect.String(), buf.String(), f.filename)
+		assert2.Equal(t, ModeAuto, opts.Mode, f.filename)
+	}
+}
+
 func TestGenKclWithInlineTag(t *testing.T) {
 	var buf bytes.Buffer
 	opts := &GenKclOptions{}
