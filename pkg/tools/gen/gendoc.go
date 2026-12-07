@@ -38,7 +38,9 @@ type GenContext struct {
 	Format Format
 	// Target is the target directory to output the docs
 	Target string
-	// IgnoreDeprecated defines whether to generate documentation for deprecated schemas
+	// IgnoreDeprecated leaves the schemas and the schema attributes decorated
+	// with @deprecated out of the documentation. A deprecated schema is still
+	// documented if an attribute that isn't deprecated uses it.
 	IgnoreDeprecated bool
 	// EscapeHtml defines whether to escape html symbols when the output format is markdown
 	EscapeHtml bool
@@ -66,7 +68,9 @@ type GenOpts struct {
 	Format string
 	// Target is the target directory to output the docs
 	Target string
-	// IgnoreDeprecated defines whether to generate documentation for deprecated schemas
+	// IgnoreDeprecated leaves the schemas and the schema attributes decorated
+	// with @deprecated out of the documentation. A deprecated schema is still
+	// documented if an attribute that isn't deprecated uses it.
 	IgnoreDeprecated bool
 	// EscapeHtml defines whether to escape html symbols when the output format is markdown
 	EscapeHtml bool
@@ -107,6 +111,9 @@ func (g *GenContext) RenderSwaggerV2(spec *SwaggerV2Spec) error {
 }
 
 func (g *GenContext) render(spec *SwaggerV2Spec) error {
+	if g.IgnoreDeprecated {
+		spec = filterDeprecatedSchemas(spec)
+	}
 	// make directory
 	err := os.MkdirAll(g.Target, 0755)
 	if err != nil {
@@ -517,6 +524,7 @@ func (opts *GenOpts) ValidateComplete() (*GenContext, error) {
 			return nil, fmt.Errorf("failed to remove existing content in %s:%s", g.Target, err)
 		}
 	}
+	g.IgnoreDeprecated = opts.IgnoreDeprecated
 	g.EscapeHtml = opts.EscapeHtml
 	return g, nil
 }

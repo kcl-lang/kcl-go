@@ -249,3 +249,143 @@ func TestExportSwaggerV2SpecWithIndexSignatureAndFunction(t *testing.T) {
 
 	assert2.Equal(t, expect, got)
 }
+
+func TestKclOpenAPITypeGetDeprecation(t *testing.T) {
+	decorated := func(decorators ...*XKclDecorator) *KclOpenAPIType {
+		return &KclOpenAPIType{KclExtensions: &KclExtensions{XKclDecorators: decorators}}
+	}
+	for _, tc := range []struct {
+		name   string
+		tpe    *KclOpenAPIType
+		expect *KclDeprecation
+	}{
+		{
+			name: "nil",
+		},
+		{
+			name: "no decorators",
+			tpe:  &KclOpenAPIType{Type: String},
+		},
+		{
+			name: "other decorator",
+			tpe:  decorated(&XKclDecorator{Name: "info", Keywords: map[string]string{"hidden": "True"}}),
+		},
+		{
+			name:   "no arguments",
+			tpe:    decorated(&XKclDecorator{Name: "deprecated"}),
+			expect: &KclDeprecation{},
+		},
+		{
+			name: "keyword arguments",
+			tpe: decorated(&XKclDecorator{Name: "deprecated", Keywords: map[string]string{
+				"version": `"1.16"`,
+				"reason":  `'use "Server" instead'`,
+				"strict":  "False",
+			}}),
+			expect: &KclDeprecation{Version: "1.16", Reason: `use "Server" instead`},
+		},
+		{
+			// The KCL runtime ignores positional arguments.
+			name:   "positional arguments",
+			tpe:    decorated(&XKclDecorator{Name: "deprecated", Arguments: []string{`"1.16"`, `"use Server instead"`}}),
+			expect: &KclDeprecation{},
+		},
+		{
+			name: "after another decorator",
+			tpe: decorated(
+				&XKclDecorator{Name: "info", Keywords: map[string]string{"hidden": "True"}},
+				&XKclDecorator{Name: "deprecated", Keywords: map[string]string{"reason": `"use ports"`}},
+			),
+			expect: &KclDeprecation{Reason: "use ports"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert2.Equal(t, tc.expect, tc.tpe.GetDeprecation())
+			assert2.Equal(t, tc.expect != nil, tc.tpe.IsDeprecated())
+		})
+	}
+}
+
+func TestFilterDeprecatedSchemas(t *testing.T) {
+	deprecated := func() *KclExtensions {
+		return &KclExtensions{XKclDecorators: XKclDecorators{{Name: "deprecated"}}}
+	}
+	ref := func(id string) *KclOpenAPIType {
+		return &KclOpenAPIType{Ref: SchemaId2Ref(id)}
+	}
+	spec := &SwaggerV2Spec{
+		Swagger: "2.0",
+		Info:    SpecInfo{Title: "demo"},
+		Definitions: map[string]*KclOpenAPIType{
+			"Server": {
+				Type: Object,
+				Properties: map[string]*KclOpenAPIType{
+					"name": {Type: String},
+					"host": {Type: String, KclExtensions: deprecated()},
+					// The deprecated Proxy schema is kept because this
+					// attribute isn't deprecated.
+					"upstream": {Type: Object, KclExtensions: &KclExtensions{
+						XKclUnionTypes: []*KclOpenAPIType{ref("Proxy"), {Type: String}},
+					}},
+					// The deprecated Backup schema is left out with the
+					// deprecated attribute that uses it.
+					"backup": {Ref: SchemaId2Ref("Backup"), KclExtensions: deprecated()},
+				},
+				Required: []string{"name", "host"},
+			},
+			"Proxy": {
+				Type:          Object,
+				Properties:    map[string]*KclOpenAPIType{"target": ref("Target")},
+				KclExtensions: deprecated(),
+			},
+			"Target":  {Type: Object, KclExtensions: deprecated()},
+			"Backup":  {Type: Object, KclExtensions: deprecated()},
+			"Unused":  {Type: Object, KclExtensions: deprecated()},
+			"Address": {Type: Object},
+		},
+	}
+
+	filtered := filterDeprecatedSchemas(spec)
+	assert2.Equal(t, spec.Swagger, filtered.Swagger)
+	assert2.Equal(t, spec.Info, filtered.Info)
+	assert2.Equal(t, []string{"Address", "Proxy", "Server", "Target"}, getSortedKeys(filtered.Definitions))
+	server := filtered.Definitions["Server"]
+	assert2.Equal(t, []string{"name", "upstream"}, getSortedKeys(server.Properties))
+	assert2.Equal(t, []string{"name"}, server.Required)
+	assert2.Same(t, spec.Definitions["Proxy"], filtered.Definitions["Proxy"], "a schema without deprecated attributes isn't copied")
+
+	// The input spec is left unchanged.
+	assert2.Len(t, spec.Definitions, 6)
+	assert2.Equal(t, []string{"backup", "host", "name", "upstream"}, getSortedKeys(spec.Definitions["Server"].Properties))
+	assert2.Equal(t, []string{"name", "host"}, spec.Definitions["Server"].Required)
+}
+
+func TestKeepReferencedSchemas(t *testing.T) {
+	ref := func(id string) *KclOpenAPIType {
+		return &KclOpenAPIType{Ref: SchemaId2Ref(id)}
+	}
+	definitions := map[string]*KclOpenAPIType{
+		"A": {
+			Type: Object,
+			Properties: map[string]*KclOpenAPIType{
+				"list":  {Type: Array, Items: ref("B")},
+				"union": {Type: Object, KclExtensions: &KclExtensions{XKclUnionTypes: []*KclOpenAPIType{ref("C"), {Type: String}}}},
+				"func": {Type: Object, KclExtensions: &KclExtensions{XKclFunctionType: &XKclFunctionType{
+					Params:   []*KclOpenAPIType{ref("D")},
+					ReturnTy: ref("E"),
+				}}},
+				// A schema of an external package isn't in the definitions.
+				"external": ref("k8s.api.core.v1.Pod"),
+			},
+		},
+		"B": {Type: Object, AdditionalProperties: ref("F")},
+		"C": {Type: Object},
+		"D": {Type: Object},
+		"E": {Type: Object},
+		"F": {Type: Object},
+		"G": {Type: Object, Properties: map[string]*KclOpenAPIType{"a": ref("A")}},
+	}
+	keep := map[string]bool{"A": true}
+	keepReferencedSchemas(definitions, keep)
+	assert2.Equal(t, []string{"A", "B", "C", "D", "E", "F"}, getSortedKeys(keep))
+}

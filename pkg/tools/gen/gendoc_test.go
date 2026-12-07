@@ -2,6 +2,7 @@ package gen
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	assert2 "github.com/stretchr/testify/assert"
 )
 
@@ -151,6 +153,106 @@ func TestDocGenerateAttributeDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.RemoveAll(tcase.GotMd)
+}
+
+// TestDocGenerateDeprecated checks that the schemas and the schema attributes
+// decorated with @deprecated are marked in the generated document, and that
+// IgnoreDeprecated leaves them out. The deprecated OldServer schema is still
+// documented then, because the Server.previous attribute, which isn't
+// deprecated, uses it.
+func TestDocGenerateDeprecated(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal("get work directory failed")
+	}
+	packageDir := filepath.Join(cwd, "testdata", "doc", "deprecated")
+	for _, tc := range []struct {
+		name             string
+		ignoreDeprecated bool
+		expectMd         string
+	}{
+		{name: "mark", ignoreDeprecated: false, expectMd: "md"},
+		{name: "ignore", ignoreDeprecated: true, expectMd: "md_ignore_deprecated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gotDir := t.TempDir()
+			genOpts := GenOpts{
+				Path:             packageDir,
+				Format:           string(Markdown),
+				Target:           gotDir,
+				IgnoreDeprecated: tc.ignoreDeprecated,
+				EscapeHtml:       true,
+			}
+			genContext, err := genOpts.ValidateComplete()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := genContext.GenDoc(); err != nil {
+				t.Fatalf("generate failed: %s", err)
+			}
+			if err := CompareDir(filepath.Join(packageDir, tc.expectMd), filepath.Join(gotDir, "docs")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// TestDocGenerateDeprecatedOpenAPI checks that the OpenAPI document sets
+// deprecated on the deprecated schemas and schema attributes, and that
+// IgnoreDeprecated leaves them out.
+func TestDocGenerateDeprecatedOpenAPI(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal("get work directory failed")
+	}
+	packageDir := filepath.Join(cwd, "testdata", "doc", "deprecated")
+	genSchemas := func(t *testing.T, ignoreDeprecated bool) openapi3.Schemas {
+		gotDir := t.TempDir()
+		genOpts := GenOpts{
+			Path:             packageDir,
+			Format:           string(OpenAPI),
+			Target:           gotDir,
+			IgnoreDeprecated: ignoreDeprecated,
+		}
+		genContext, err := genOpts.ValidateComplete()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := genContext.GenDoc(); err != nil {
+			t.Fatalf("generate failed: %s", err)
+		}
+		data, err := os.ReadFile(filepath.Join(gotDir, "docs", "main.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc openapi3.T
+		if err := json.Unmarshal(data, &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc.Components.Schemas
+	}
+
+	t.Run("mark", func(t *testing.T) {
+		schemas := genSchemas(t, false)
+		assert2.True(t, schemas["OldServer"].Value.Deprecated)
+		assert2.True(t, schemas["LegacyBackup"].Value.Deprecated)
+		server := schemas["Server"].Value
+		assert2.False(t, server.Deprecated)
+		for _, name := range []string{"hostname", "port", "debug"} {
+			assert2.True(t, server.Properties[name].Value.Deprecated, name)
+		}
+		for _, name := range []string{"name", "ports"} {
+			assert2.False(t, server.Properties[name].Value.Deprecated, name)
+		}
+	})
+
+	t.Run("ignore", func(t *testing.T) {
+		schemas := genSchemas(t, true)
+		assert2.Equal(t, []string{"OldServer", "Server"}, getSortedKeys(schemas))
+		server := schemas["Server"].Value
+		assert2.Equal(t, []string{"name", "ports", "previous"}, getSortedKeys(server.Properties))
+		assert2.Equal(t, []string{"name"}, server.Required)
+	})
 }
 
 func TestPopulateReferencedBy(t *testing.T) {
@@ -391,12 +493,14 @@ func CompareDir(a string, b string) error {
 		// check if the same file exist in dirB
 		aPath := filepath.Join(a, fA.Name())
 		bPath := filepath.Join(b, fA.Name())
-		_, err := os.Open(bPath)
+		// Stat instead of Open: a file left open can't be removed on
+		// Windows, e.g. by the cleanup of t.TempDir.
+		_, err := os.Stat(bPath)
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("file %s exist in %s, but missing in %s", fA.Name(), a, b)
 		}
 		if err != nil {
-			return fmt.Errorf("open file failed when compare, file path: %s", bPath)
+			return fmt.Errorf("stat file failed when compare, file path: %s", bPath)
 		}
 		if fA.IsDir() {
 			err := CompareDir(aPath, bPath)
