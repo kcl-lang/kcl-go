@@ -529,6 +529,83 @@ func TestGenKclFromProto(t *testing.T) {
 		b, _ := os.ReadFile("./testdata/proto/proto2kcl_for_num.k")
 		assert2.Equal(t, string(b), buf.String())
 	})
+
+	t.Run("nested types", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := GenKcl(&buf, `./testdata/proto/nested.proto`, nil, &GenKclOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		expect := readFileString(t, "./testdata/proto/nested.k")
+		assert2.Equal(t, expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	})
+}
+
+// TestGenKclFromProtoErrors checks that a .proto file that can't be converted
+// fails with an error instead of producing truncated KCL code, and that
+// nothing is written in that case.
+func TestGenKclFromProtoErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		code   string
+		expect string
+	}{
+		{
+			name: "unknown field type",
+			code: `syntax = "proto3";
+message Event {
+    string name = 1;
+    google.protobuf.Timestamp time = 2;
+}`,
+			expect: `this "google.protobuf.Timestamp" is not currently supported`,
+		},
+		{
+			name: "unknown oneof field type",
+			code: `syntax = "proto3";
+message Event {
+    oneof payload {
+        string text = 1;
+        Unknown unknown = 2;
+    }
+}`,
+			expect: `this "Unknown" is not currently supported`,
+		},
+		{
+			name: "nested type out of scope",
+			code: `syntax = "proto3";
+message Outer {
+    message Inner {
+        string value = 1;
+    }
+}
+message Other {
+    Inner inner = 1;
+}`,
+			expect: `this "Inner" is not currently supported`,
+		},
+		{
+			name: "conflicting KCL names",
+			code: `syntax = "proto3";
+message Outer {
+    message Inner {
+        string value = 1;
+    }
+}
+message Outer_Inner {
+    string value = 1;
+}`,
+			expect: `"Outer.Inner" and "Outer_Inner" both convert to the KCL name "Outer_Inner"`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := GenKcl(&buf, "test.proto", c.code, &GenKclOptions{Mode: ModeProto})
+			assert2.ErrorContains(t, err, c.expect)
+			assert2.Empty(t, buf.String())
+		})
+	}
 }
 
 func TestGenKclFromTextProto(t *testing.T) {
