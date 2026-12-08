@@ -227,6 +227,62 @@ Coverage: 92.9% (13/14) lines
 
 The report also counts the `_kcl_test_*.k` main file that the test tool generates to run the cases. `result.Coverage` holds the covered lines, executable lines and per-line hit counts of each file plus the summary, and the `LineHits` of each `result.Info` entry list the lines that test case entered.
 
+## Generate Documents for KCL Packages
+
+`gen.GenOpts` generates the Markdown, HTML, OpenAPI or JSON Schema documents of a KCL package, like `kcl doc generate`. Schemas and schema attributes decorated with `@deprecated` are marked as deprecated, and `IgnoreDeprecated` leaves them out:
+
+```go
+package main
+
+import "kcl-lang.io/kcl-go/pkg/tools/gen"
+
+func main() {
+	opts := &gen.GenOpts{
+		Path:   "path/to/pkg",
+		Format: string(gen.Markdown),
+		Target: "path/to/output",
+		// IgnoreDeprecated: true,
+	}
+	ctx, err := opts.ValidateComplete()
+	if err != nil {
+		panic(err)
+	}
+	if err := ctx.GenDoc(); err != nil {
+		panic(err)
+	}
+}
+```
+
+For a package with this schema:
+
+```python
+schema Server:
+    """
+    Server is a long-running service.
+
+    Attributes
+    ----------
+    port: int, optional
+        The port of the service.
+    """
+    name: str
+    @deprecated(version="1.2", reason="use ports")
+    port?: int
+    ports?: [int]
+```
+
+`path/to/output/docs/main.md` documents the attributes as:
+
+```markdown
+| name | type | description | default value |
+| --- | --- | --- | --- |
+|**name** `required`|str|||
+|**port** `deprecated`|int|The port of the service.<br />**Deprecated** since version 1.2: use ports||
+|**ports**|[int]|||
+```
+
+With `IgnoreDeprecated: true`, the `port` row is left out. Deprecated schemas get a `**Deprecated** since version ...: ...` line under their heading, and `IgnoreDeprecated` leaves them out too, unless an attribute that isn't deprecated uses them. The OpenAPI and JSON Schema documents set `deprecated: true` on the deprecated schemas and attributes, except on attributes whose type is a schema, which are written as a bare `$ref`.
+
 ## Documents
 
 See the [KCL website](https://kcl-lang.io)

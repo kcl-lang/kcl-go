@@ -124,6 +124,7 @@ func ExportOpenAPITypeToSchema(ty *KclOpenAPIType) *openapi3.SchemaRef {
 			Default:     ty.Default,
 			Enum:        ty.GetAnyEnum(),
 			ReadOnly:    ty.ReadOnly,
+			Deprecated:  ty.IsDeprecated(),
 			Description: ty.Description,
 			Properties:  make(openapi3.Schemas),
 			Required:    ty.Required,
@@ -219,27 +220,85 @@ func filterSpecByIncludePaths(spec *SwaggerV2Spec, pkgPath string, includePaths 
 			keep[id] = true
 		}
 	}
-	// Second pass: walk refs from kept schemas to also keep transitive
-	// dependencies. A schema not initially kept is promoted to keep as
-	// soon as some kept schema references it.
+	// Second pass: also keep the transitive dependencies of the kept
+	// schemas.
+	keepReferencedSchemas(spec.Definitions, keep)
+	return copySpecWithDefinitions(spec, spec.Definitions, keep), nil
+}
+
+// filterDeprecatedSchemas returns a copy of spec without the schemas and the
+// schema attributes decorated with @deprecated. A deprecated schema is kept
+// if an attribute that isn't deprecated still uses it, directly or through
+// other schemas, so that the documentation of the attribute doesn't link to
+// a missing schema. spec itself is left unchanged.
+func filterDeprecatedSchemas(spec *SwaggerV2Spec) *SwaggerV2Spec {
+	definitions := make(map[string]*KclOpenAPIType, len(spec.Definitions))
+	keep := make(map[string]bool, len(spec.Definitions))
+	for id, schema := range spec.Definitions {
+		definitions[id] = withoutDeprecatedAttributes(schema)
+		if !schema.IsDeprecated() {
+			keep[id] = true
+		}
+	}
+	keepReferencedSchemas(definitions, keep)
+	return copySpecWithDefinitions(spec, definitions, keep)
+}
+
+// withoutDeprecatedAttributes returns a copy of schema without the attributes
+// decorated with @deprecated, or schema itself if none of its attributes is
+// deprecated.
+func withoutDeprecatedAttributes(schema *KclOpenAPIType) *KclOpenAPIType {
+	if schema == nil {
+		return nil
+	}
+	deprecated := make(map[string]bool)
+	for name, property := range schema.Properties {
+		if property.IsDeprecated() {
+			deprecated[name] = true
+		}
+	}
+	if len(deprecated) == 0 {
+		return schema
+	}
+	filtered := *schema
+	filtered.Properties = make(map[string]*KclOpenAPIType, len(schema.Properties)-len(deprecated))
+	for name, property := range schema.Properties {
+		if !deprecated[name] {
+			filtered.Properties[name] = property
+		}
+	}
+	filtered.Required = nil
+	for _, name := range schema.Required {
+		if !deprecated[name] {
+			filtered.Required = append(filtered.Required, name)
+		}
+	}
+	return &filtered
+}
+
+// keepReferencedSchemas adds to keep every schema of definitions that a kept
+// schema references, directly or transitively. References to schemas that
+// aren't in definitions, e.g. the schemas of external packages, are skipped.
+func keepReferencedSchemas(definitions map[string]*KclOpenAPIType, keep map[string]bool) {
 	for {
 		progressed := false
 		for id := range keep {
-			schema := spec.Definitions[id]
-			if schema == nil {
-				continue
-			}
-			for _, ref := range collectSchemaRefs(schema) {
-				if !keep[ref] {
+			for _, ref := range collectSchemaRefs(definitions[id]) {
+				if _, ok := definitions[ref]; ok && !keep[ref] {
 					keep[ref] = true
 					progressed = true
 				}
 			}
 		}
 		if !progressed {
-			break
+			return
 		}
 	}
+}
+
+// copySpecWithDefinitions returns a copy of spec that holds the schemas of
+// definitions whose IDs are in keep.
+func copySpecWithDefinitions(spec *SwaggerV2Spec, definitions map[string]*KclOpenAPIType, keep map[string]bool) *SwaggerV2Spec {
 	filtered := &SwaggerV2Spec{
 		Swagger:     spec.Swagger,
 		Info:        spec.Info,
@@ -247,15 +306,16 @@ func filterSpecByIncludePaths(spec *SwaggerV2Spec, pkgPath string, includePaths 
 		Paths:       spec.Paths,
 	}
 	for id := range keep {
-		filtered.Definitions[id] = spec.Definitions[id]
+		filtered.Definitions[id] = definitions[id]
 	}
-	return filtered, nil
+	return filtered
 }
 
 // collectSchemaRefs returns the schema IDs referenced from a single
-// KclOpenAPIType (via $ref on properties, items, additionalProperties, and
-// union items). It is used by filterSpecByIncludePaths to compute the
-// transitive closure of keep.
+// KclOpenAPIType (via $ref on properties, items, additionalProperties, union
+// types, dict key types and function types). It is used by
+// keepReferencedSchemas to compute the transitive closure of the kept
+// schemas.
 func collectSchemaRefs(schema *KclOpenAPIType) []string {
 	if schema == nil {
 		return nil
@@ -279,6 +339,18 @@ func collectSchemaRefs(schema *KclOpenAPIType) []string {
 		}
 		if t.AdditionalProperties != nil {
 			visit(t.AdditionalProperties)
+		}
+		if t.KclExtensions != nil {
+			for _, u := range t.XKclUnionTypes {
+				visit(u)
+			}
+			visit(t.XKclDictKeyType)
+			if fn := t.XKclFunctionType; fn != nil {
+				for _, p := range fn.Params {
+					visit(p)
+				}
+				visit(fn.ReturnTy)
+			}
 		}
 	}
 	visit(schema)
@@ -452,6 +524,17 @@ type XKclDecorator struct {
 	Keywords  map[string]string `json:"keywords,omitempty"`
 }
 
+// deprecatedDecorator is the name of the KCL decorator that deprecates a
+// schema or a schema attribute.
+const deprecatedDecorator = "deprecated"
+
+// KclDeprecation holds the arguments of the @deprecated decorator of a schema
+// or a schema attribute.
+type KclDeprecation struct {
+	Version string // the version since which it is deprecated
+	Reason  string // why it is deprecated, e.g. what to use instead
+}
+
 // GetKclTypeName get the string representation of a KclOpenAPIType
 func (tpe *KclOpenAPIType) GetKclTypeName(omitAny bool, addLink bool, escapeHtml bool) string {
 	// Handle function type first
@@ -564,6 +647,31 @@ func (tpe *KclOpenAPIType) GetKclTypeName(omitAny bool, addLink bool, escapeHtml
 // isAnyType checks if a KclOpenAPIType is any type
 func (tpe *KclOpenAPIType) isAnyType() bool {
 	return tpe.Type == Object && tpe.Properties == nil && tpe.AdditionalProperties == nil && tpe.Ref == "" && (tpe.KclExtensions == nil || tpe.KclExtensions.XKclUnionTypes == nil)
+}
+
+// GetDeprecation returns the version and the reason of the @deprecated
+// decorator of a schema or a schema attribute, or nil if it isn't
+// deprecated. Like the KCL runtime, it only reads the version and reason
+// keyword arguments of the decorator.
+func (tpe *KclOpenAPIType) GetDeprecation() *KclDeprecation {
+	if tpe == nil || tpe.KclExtensions == nil {
+		return nil
+	}
+	for _, d := range tpe.XKclDecorators {
+		if d != nil && d.Name == deprecatedDecorator {
+			return &KclDeprecation{
+				Version: kclStringValue(d.Keywords["version"]),
+				Reason:  kclStringValue(d.Keywords["reason"]),
+			}
+		}
+	}
+	return nil
+}
+
+// IsDeprecated returns true if a schema or a schema attribute is decorated
+// with @deprecated.
+func (tpe *KclOpenAPIType) IsDeprecated() bool {
+	return tpe.GetDeprecation() != nil
 }
 
 func (tpe *KclOpenAPIType) GetSchemaPkgDir(base string) string {
