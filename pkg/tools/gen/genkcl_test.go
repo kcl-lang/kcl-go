@@ -366,17 +366,34 @@ func TestGenKclFromTerraform(t *testing.T) {
 }
 
 func TestGenKclFromToml(t *testing.T) {
-	input := filepath.Join("testdata", "toml", "input.toml")
-	expectFilepath := filepath.Join("testdata", "toml", "expect.k")
-	expect := readFileString(t, expectFilepath)
-
-	var buf bytes.Buffer
-	err := GenKcl(&buf, input, nil, &GenKclOptions{})
+	// The root case (testdata/toml/input.toml) and one case per
+	// subdirectory of testdata/toml.
+	casesPath := filepath.Join("testdata", "toml")
+	caseDirs := []string{casesPath}
+	caseFiles, err := os.ReadDir(casesPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := buf.Bytes()
-	assert2.Equal(t, expect, string(bytes.ReplaceAll(result, []byte("\r\n"), []byte("\n"))))
+	for _, caseFile := range caseFiles {
+		if caseFile.IsDir() {
+			caseDirs = append(caseDirs, filepath.Join(casesPath, caseFile.Name()))
+		}
+	}
+
+	for _, caseDir := range caseDirs {
+		t.Run(filepath.Base(caseDir), func(t *testing.T) {
+			input := filepath.Join(caseDir, "input.toml")
+			expect := readFileString(t, filepath.Join(caseDir, "expect.k"))
+
+			var buf bytes.Buffer
+			err := GenKcl(&buf, input, nil, &GenKclOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := buf.Bytes()
+			assert2.Equal(t, expect, string(bytes.ReplaceAll(result, []byte("\r\n"), []byte("\n"))))
+		})
+	}
 }
 
 func TestGenKclFromJson(t *testing.T) {
