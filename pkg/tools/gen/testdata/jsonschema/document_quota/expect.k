@@ -12,5 +12,5 @@ schema Input:
     foo : str, required, default is "more \"quotes\""
     """
 
-    foo: str = r"""more "quotes" """
+    foo: str = "more \"quotes\""
 

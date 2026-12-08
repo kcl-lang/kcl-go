@@ -25,7 +25,7 @@ Editing this file might prove futile when you re-run the KCL auto-gen generate c
         "a>b" = "identifier with greater than"
         "a=b" = "identifier with equal"
         "a+b" = "identifier with plus"
-        "a\\b" = "identifier with backslash"
+        "a\\\\b" = "identifier with backslash"
         "a[b" = "identifier with left bracket"
         "a]b" = "identifier with right bracket"
         "a{b" = "identifier with left brace"
