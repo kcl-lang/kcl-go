@@ -1,0 +1,19 @@
+{
+    "dir": "C:\\Program Files\\App\\",
+    "share": "\\\\server\\share\\\\",
+    "regex": "^\\d+(\\.\\d+)?$",
+    "quoted": "say \"hi\"",
+    "docstring": "\"\"\"Summary.\"\"\"",
+    "home": "${HOME}/bin",
+    "price": "$5",
+    "crlf": "line 1\r\nline 2",
+    "script": "set -e\necho \"$HOME\"\n",
+    "bell": "ding\u0007",
+    "keys": {
+        "a\"b": 1,
+        "a\\b": 2,
+        "${HOME}": 3,
+        "new\nline": 4,
+        "tab\there": 5
+    }
+}

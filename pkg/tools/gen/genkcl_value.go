@@ -258,15 +258,14 @@ func (p *printer) walkValue(v any) error {
 		p.writeConfigEnd()
 	case reflect.String:
 		value := val.String()
-		if isStringEscaped(value) && p.escape {
-			if value[len(value)-1] == '"' {
-				// if the string ends with '"' then we need to add a space after the closing triple quote
-				p.write(fmt.Sprintf(`r"""%s """`, value))
-			} else {
-				p.write(fmt.Sprintf(`r"""%s"""`, value))
-			}
-		} else {
+		switch {
+		case !p.escape:
 			p.write(strconv.Quote(value))
+		case isStringEscaped(value) && isRawTripleQuotable(value):
+			// Keep quotes, backslashes and line breaks readable.
+			p.write(`r"""` + value + `"""`)
+		default:
+			p.write(quoteKclString(value))
 		}
 	case reflect.Struct:
 		p.writeConfigBegin()

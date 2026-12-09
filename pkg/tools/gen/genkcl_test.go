@@ -2,6 +2,7 @@ package gen
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -9,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	assert2 "github.com/stretchr/testify/assert"
+	kcl "kcl-lang.io/kcl-go"
 )
 
 func TestGenKcl(t *testing.T) {
@@ -466,6 +469,49 @@ func TestGenKclFromYaml(t *testing.T) {
 			}
 			result := buf.Bytes()
 			assert2.Equal(t, testcase.expect, string(bytes.ReplaceAll(result, []byte("\r\n"), []byte("\n"))))
+		})
+	}
+}
+
+// TestGenKclFromDataEvaluates runs the KCL code generated from every JSON and
+// YAML data fixture and checks that it evaluates to the data of the input.
+func TestGenKclFromDataEvaluates(t *testing.T) {
+	inputs := []string{filepath.Join("testdata", "json", "input.json")}
+	for _, pattern := range []string{
+		filepath.Join("testdata", "json", "*", "input.json"),
+		filepath.Join("testdata", "yaml", "*", "input.yaml"),
+	} {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs = append(inputs, matches...)
+	}
+
+	for _, input := range inputs {
+		t.Run(input, func(t *testing.T) {
+			src, err := os.ReadFile(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want any
+			if err := yaml.Unmarshal(bytes.ReplaceAll(src, []byte("\r\n"), []byte("\n")), &want); err != nil {
+				t.Fatal(err)
+			}
+			wantJSON, err := json.Marshal(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var buf bytes.Buffer
+			if err := GenKcl(&buf, input, nil, &GenKclOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			result, err := kcl.Run("main.k", kcl.WithCode(buf.String()))
+			if err != nil {
+				t.Fatalf("%v\n%s", err, buf.String())
+			}
+			assert2.JSONEq(t, string(wantJSON), result.GetRawJsonResult())
 		})
 	}
 }

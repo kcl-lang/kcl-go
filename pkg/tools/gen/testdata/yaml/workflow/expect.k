@@ -174,7 +174,7 @@ sudo ln -sf /usr/bin/clang-12 /usr/bin/clang
                     run = "Get-FileHash -Algorithm MD5 C:/LLVM-12.0.1-win64.7z"
                 }
                 {
-                    run = r"""7z x -y C:/LLVM-12.0.1-win64.7z -o"C:/LLVM" """
+                    run = "7z x -y C:/LLVM-12.0.1-win64.7z -o\"C:/LLVM\""
                 }
                 {
                     run = "Remove-Item C:/LLVM-12.0.1-win64.7z"

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+	"unicode"
 )
 
 var (
@@ -192,10 +193,17 @@ func formatName(name string) string {
 	}
 
 	if !validNameRegexp.MatchString(name) {
-		return fmt.Sprintf(`"%s"`, name)
+		return quoteKclString(name)
 	}
 
 	return name
+}
+
+// quoteKclString returns s as a double-quoted KCL string literal that
+// evaluates to s. KCL reads the escape sequences that strconv.Quote writes,
+// and `${` starts a string interpolation unless it's escaped as `\${`.
+func quoteKclString(s string) string {
+	return strings.ReplaceAll(strconv.Quote(s), "${", `\${`)
 }
 
 // condExpr renders a validation as a single inline KCL boolean expression,
@@ -321,4 +329,23 @@ func indentLines(s, indent string) string {
 func isStringEscaped(s string) bool {
 	_, err := strconv.Unquote(`"` + s + `"`)
 	return err != nil || strings.Contains(s, "$")
+}
+
+// isRawTripleQuotable reports whether the raw triple-quoted KCL string
+// r"""s""" evaluates to s.
+func isRawTripleQuotable(s string) bool {
+	// The string ends at the first `"""` that isn't escaped, and a backslash
+	// escapes the quote after it even in a raw string. So s can't contain
+	// `"""`, end with `"` or end with an odd number of backslashes.
+	if strings.Contains(s, `"""`) || strings.HasSuffix(s, `"`) {
+		return false
+	}
+	if n := len(s) - len(strings.TrimRight(s, `\`)); n%2 != 0 {
+		return false
+	}
+	// A `\r\n` line break is read as `\n`, so a `\r` would be lost. Other
+	// control characters, except tabs and line breaks, are clearer escaped.
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return r == '\r' || (unicode.IsControl(r) && r != '\n' && r != '\t')
+	})
 }
