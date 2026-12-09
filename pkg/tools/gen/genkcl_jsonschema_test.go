@@ -89,3 +89,46 @@ func TestGenKclFromJsonSchemaRecursive(t *testing.T) {
 		}
 	}
 }
+
+// TestGenKclFromJsonSchemaBooleanSubschemas executes the schemas generated
+// for boolean subschemas: a property, an item, a union member or a `$ref`
+// target that is true accepts any value, and a property that is false
+// can't be set.
+func TestGenKclFromJsonSchemaBooleanSubschemas(t *testing.T) {
+	cases := []struct {
+		input    string
+		instance string
+		wantErr  bool
+	}{
+		{"boolean-subschemas", `x = Pipeline{
+    name = "build"
+    metadata = {owner = "infra"}
+    args = ["-v", 1, None]
+    outputs = []
+    timeout = "5m"
+    retries = 3
+    extra = {a = 1}
+    config = [1, {a = None}]
+}`, false},
+		{"boolean-subschemas", `x = Pipeline{name = "build", metadata = "text", timeout = 30, extra = "a"}`, false},
+		{"boolean-subschemas", `x = Pipeline{name = "build", metadata = {}, legacy = True}`, true},
+		{"boolean-subschemas", `x = Pipeline{name = "build", metadata = {}, timeout = 1.5}`, true},
+		{"boolean-subschemas", `x = Pipeline{name = "build", metadata = {}, retries = "3"}`, true},
+		{"boolean-subschemas", `x = Pipeline{name = "build", metadata = {}, args = "-v"}`, true},
+		// `"Type": true` and `"Scope": true` allow the two properties under
+		// `"additionalProperties": false`.
+		{"oneof_parent_fields", `x = TopLevelDefinitionConfigsItems0Type{group = "g", Type = "builtin:alerting", Scope = "tenant"}`, false},
+		{"oneof_parent_fields", `x = TopLevelDefinitionConfigsItems0Type{group = "g", Other = "tenant"}`, true},
+	}
+	for _, c := range cases {
+		input := filepath.Join("testdata", "jsonschema", c.input, "input.json")
+		var buf bytes.Buffer
+		if err := GenKcl(&buf, input, nil, &GenKclOptions{Mode: ModeJsonSchema}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := kcl.Run("test.k", kcl.WithCode(buf.String()+"\n"+c.instance))
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: %s: err=%v, wantErr=%v", c.input, c.instance, err, c.wantErr)
+		}
+	}
+}

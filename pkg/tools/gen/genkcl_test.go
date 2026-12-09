@@ -13,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 	assert2 "github.com/stretchr/testify/assert"
 	kcl "kcl-lang.io/kcl-go"
+	"kcl-lang.io/kcl-go/pkg/logger"
 )
 
 func TestGenKcl(t *testing.T) {
@@ -351,6 +352,40 @@ func TestGenKclFromJsonSchema(t *testing.T) {
 			fmt.Printf("result: %v\n", string(result))
 			assert2.Equal(t, testcase.expect, string(bytes.ReplaceAll(result, []byte("\r\n"), []byte("\n"))))
 		})
+	}
+}
+
+// TestGenKclFromJsonSchemaBooleanRefs checks that a `$ref` to a boolean
+// schema, directly, in an allOf or in the schema another `$ref` points to,
+// is resolved without a "failed to resolve ref" warning, which a `$ref` that
+// can't be resolved still logs.
+func TestGenKclFromJsonSchemaBooleanRefs(t *testing.T) {
+	var logs bytes.Buffer
+	old := logger.SetLogger(logger.NewStdLogger(&logs, "", "", 0))
+	defer logger.SetLogger(old)
+
+	code := `{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "a": {"$ref": "#/definitions/anything"},
+    "b": {"allOf": [{"$ref": "#/definitions/anything"}, {"type": "string"}]},
+    "c": {"$ref": "#/definitions/count"},
+    "d": {"$ref": "#/definitions/missing"}
+  },
+  "definitions": {
+    "anything": true,
+    "count": {"$ref": "#/definitions/anything", "type": "integer"}
+  }
+}`
+	var buf bytes.Buffer
+	err := GenKcl(&buf, "refs.json", code, &GenKclOptions{Mode: ModeJsonSchema})
+	assert2.NoError(t, err)
+	assert2.Equal(t, 1, strings.Count(logs.String(), "failed to resolve ref"), logs.String())
+	assert2.Contains(t, logs.String(), "failed to resolve ref: #/definitions/missing")
+	result := strings.ReplaceAll(buf.String(), "\r\n", "\n")
+	for _, attr := range []string{"a?: any\n", "b?: str\n", "c?: int\n", "d?: any\n"} {
+		assert2.Contains(t, result, attr)
 	}
 }
 

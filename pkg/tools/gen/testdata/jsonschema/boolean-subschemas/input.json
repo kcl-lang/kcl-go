@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/schemas/pipeline.json",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "metadata": true,
+    "legacy": false,
+    "args": {
+      "type": "array",
+      "items": true
+    },
+    "outputs": {
+      "type": "array",
+      "items": false
+    },
+    "timeout": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        },
+        false
+      ]
+    },
+    "retries": {
+      "oneOf": [
+        {
+          "type": "integer"
+        },
+        false
+      ]
+    },
+    "extra": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        true
+      ]
+    },
+    "config": {
+      "$ref": "#/definitions/anything"
+    }
+  },
+  "required": [
+    "name",
+    "metadata"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "anything": true
+  }
+}
