@@ -15,22 +15,65 @@ import (
 )
 
 var defaultFieldTypeMap = map[string]string{
-	"uint32":              "int",
-	"uint64":              "int",
-	"int32":               "int",
-	"int64":               "int",
-	"sint32":              "int",
-	"sint64":              "int",
-	"fixed32":             "int",
-	"fixed64":             "int",
-	"sfixed32":            "int",
-	"sfixed64":            "int",
-	"string":              "str",
-	"bytes":               "str",
-	"google.protobuf.Any": "any",
-	"bool":                "bool",
-	"float":               "float",
-	"double":              "float",
+	"uint32":   "int",
+	"uint64":   "int",
+	"int32":    "int",
+	"int64":    "int",
+	"sint32":   "int",
+	"sint64":   "int",
+	"fixed32":  "int",
+	"fixed64":  "int",
+	"sfixed32": "int",
+	"sfixed64": "int",
+	"string":   "str",
+	"bytes":    "str",
+	"bool":     "bool",
+	"float":    "float",
+	"double":   "float",
+}
+
+// protoWellKnownTypes maps the fully-qualified names of the messages
+// declared in protoWellKnownTypeFiles to the KCL types of their JSON
+// representations, which is how the data is written in JSON and YAML: a
+// Timestamp is an RFC 3339 string and a Struct is an object, for example,
+// rather than the fields of the message. The 64-bit wrappers map to int like
+// int64 and uint64 do, although protobuf writes them as JSON strings.
+// See https://protobuf.dev/programming-guides/json/.
+var protoWellKnownTypes = map[string]string{
+	pbTypAny:                      "any",
+	"google.protobuf.Timestamp":   "str",
+	"google.protobuf.Duration":    "str",
+	"google.protobuf.FieldMask":   "str",
+	"google.protobuf.Struct":      "{str:any}",
+	"google.protobuf.ListValue":   "[any]",
+	"google.protobuf.Value":       "any",
+	"google.protobuf.Empty":       "{str:any}",
+	"google.protobuf.BoolValue":   "bool",
+	"google.protobuf.StringValue": "str",
+	"google.protobuf.BytesValue":  "str",
+	"google.protobuf.Int32Value":  "int",
+	"google.protobuf.Int64Value":  "int",
+	"google.protobuf.UInt32Value": "int",
+	"google.protobuf.UInt64Value": "int",
+	"google.protobuf.FloatValue":  "float",
+	"google.protobuf.DoubleValue": "float",
+}
+
+// protoNullValue is the fully-qualified name of the enum NullValue declared
+// in google/protobuf/struct.proto, whose only value is NULL_VALUE = 0.
+const protoNullValue = "google.protobuf.NullValue"
+
+// protoWellKnownTypeFiles are the files of the well-known types that the
+// importer knows without reading them, so importing them, unlike other files,
+// doesn't log a warning.
+var protoWellKnownTypeFiles = map[string]bool{
+	pbTypAnyPkgPath:                    true,
+	"google/protobuf/duration.proto":   true,
+	"google/protobuf/empty.proto":      true,
+	"google/protobuf/field_mask.proto": true,
+	"google/protobuf/struct.proto":     true,
+	"google/protobuf/timestamp.proto":  true,
+	"google/protobuf/wrappers.proto":   true,
 }
 
 // genKclFromProto converts the .proto config to KCL schema.
@@ -158,11 +201,7 @@ func (g *protoGenerator) collectTypes(elements []proto.Visitee, scope, prefix st
 				if !ok {
 					continue
 				}
-				value := fmt.Sprintf(`"%v"`, v.Name)
-				if g.opts.UseIntegersForNumbers {
-					value = strconv.Itoa(v.Integer)
-				}
-				values = append(values, value)
+				values = append(values, g.enumValue(v.Name, v.Integer))
 			}
 			fullName := protoFullName(scope, def.Name)
 			name := protoKclName(prefix, def.Name)
@@ -172,6 +211,16 @@ func (g *protoGenerator) collectTypes(elements []proto.Visitee, scope, prefix st
 		}
 	}
 	return nil
+}
+
+// enumValue returns the KCL literal type of the enum value name, whose number
+// is number: the name as a string, or the number if UseIntegersForNumbers is
+// set.
+func (g *protoGenerator) enumValue(name string, number int) string {
+	if g.opts.UseIntegersForNumbers {
+		return strconv.Itoa(number)
+	}
+	return fmt.Sprintf(`"%v"`, name)
 }
 
 // addType records t as the KCL conversion of the message or enum fullName.
@@ -212,7 +261,7 @@ func (g *protoGenerator) genDefinitions(w *bytes.Buffer, elements []proto.Visite
 			w.WriteString(g.lineBreak)
 		// TODO: Import node on multi proto files
 		case *proto.Import:
-			if def.Filename != pbTypAnyPkgPath {
+			if !protoWellKnownTypeFiles[def.Filename] {
 				logger.GetLogger().Warningf("unsupported import statement for %v", def.Filename)
 			}
 		}
@@ -301,7 +350,9 @@ func (g *protoGenerator) genMessage(w *bytes.Buffer, def *proto.Message, fullNam
 // resolveType returns the KCL type of a field declared with the type typ in
 // the message whose fully-qualified name is scope. Like protoc, it looks typ
 // up in scope first and then in each enclosing scope up to the root, unless
-// typ is fully-qualified with a leading dot.
+// typ is fully-qualified with a leading dot. The well-known types are looked
+// up like the declarations of an imported file: in each scope, after the
+// messages and enums declared in the file.
 func (g *protoGenerator) resolveType(scope, typ string) (string, error) {
 	name := typ
 	if strings.HasPrefix(name, ".") {
@@ -311,8 +362,18 @@ func (g *protoGenerator) resolveType(scope, typ string) (string, error) {
 		return kclType, nil
 	}
 	for {
-		if t, ok := g.types[protoFullName(scope, name)]; ok {
+		fullName := protoFullName(scope, name)
+		if t, ok := g.types[fullName]; ok {
 			return t.kclType, nil
+		}
+		if kclType, ok := protoWellKnownTypes[fullName]; ok {
+			return kclType, nil
+		}
+		if fullName == protoNullValue {
+			// Converted like the enums declared in the file. protobuf
+			// reads NULL_VALUE and 0 like JSON null, which only an
+			// optional KCL attribute accepts.
+			return g.enumValue("NULL_VALUE", 0), nil
 		}
 		if scope == "" {
 			return "", fmt.Errorf(`this "%v" is not currently supported`, typ)
