@@ -1,0 +1,14 @@
+"127.0.0.1" = "localhost"
+"key with spaces" = 1
+site."google.com" = true
+physical.color = "orange"
+physical.shape = "round"
+
+[dog."tater.man"]
+type.name = "pug"
+
+[a.b.c]
+d = 1
+
+[a]
+e = 2
