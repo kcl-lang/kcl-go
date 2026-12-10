@@ -682,11 +682,135 @@ message Event {
 
 		assert2.Equal(t, "schema Event:\n    nothing: 0\n\n", strings.ReplaceAll(buf.String(), "\r\n", "\n"))
 	})
+
+	t.Run("imported files", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := GenKcl(&buf, `./testdata/proto/imports/demo/api/v1/app.proto`, nil, &GenKclOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		expect := readFileString(t, "./testdata/proto/imports/demo/api/v1/app.k")
+		assert2.Equal(t, expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	})
+}
+
+// writeProtoFiles writes files, which maps slash-separated paths to contents,
+// to a new temporary directory and returns the directory.
+func writeProtoFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestGenKclFromProtoImports checks how the files imported by a .proto file
+// are found and read.
+func TestGenKclFromProtoImports(t *testing.T) {
+	cases := []struct {
+		name string
+		// files maps slash-separated paths to contents, and main is the
+		// path of the converted file.
+		files  map[string]string
+		main   string
+		expect string
+	}{
+		{
+			name: "file in the same directory",
+			files: map[string]string{
+				"api/app.proto": `syntax = "proto3";
+package api;
+import "meta.proto";
+message App {
+    Meta metadata = 1;
+}`,
+				"api/meta.proto": `syntax = "proto3";
+package api;
+message Meta {
+    string name = 1;
+}`,
+			},
+			main:   "api/app.proto",
+			expect: "schema App:\n    metadata: Meta\n\nschema Meta:\n    name: str\n\n",
+		},
+		{
+			name: "file in a parent directory",
+			files: map[string]string{
+				"proto/api/v1/app.proto": `syntax = "proto3";
+package api.v1;
+import "common/meta.proto";
+message App {
+    common.Meta metadata = 1;
+}`,
+				"proto/common/meta.proto": `syntax = "proto3";
+package common;
+message Meta {
+    string name = 1;
+}`,
+			},
+			main:   "proto/api/v1/app.proto",
+			expect: "schema App:\n    metadata: Meta\n\nschema Meta:\n    name: str\n\n",
+		},
+		{
+			name: "nearest file first",
+			files: map[string]string{
+				"proto/api/app.proto": `syntax = "proto3";
+import "meta.proto";
+message App {
+    Meta metadata = 1;
+}`,
+				"proto/api/meta.proto": `syntax = "proto3";
+message Meta {
+    string name = 1;
+}`,
+				"proto/meta.proto": `syntax = "proto3";
+message Meta {
+    int32 id = 1;
+}`,
+			},
+			main:   "proto/api/app.proto",
+			expect: "schema App:\n    metadata: Meta\n\nschema Meta:\n    name: str\n\n",
+		},
+		{
+			name: "import cycle",
+			files: map[string]string{
+				"app.proto": `syntax = "proto3";
+import "meta.proto";
+message App {
+    Meta metadata = 1;
+}`,
+				"meta.proto": `syntax = "proto3";
+import "app.proto";
+message Meta {
+    string name = 1;
+}`,
+			},
+			main:   "app.proto",
+			expect: "schema App:\n    metadata: Meta\n\nschema Meta:\n    name: str\n\n",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := writeProtoFiles(t, c.files)
+			var buf bytes.Buffer
+			err := GenKcl(&buf, filepath.Join(dir, filepath.FromSlash(c.main)), nil, &GenKclOptions{})
+			assert2.NoError(t, err)
+			assert2.Equal(t, c.expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+		})
+	}
 }
 
 // TestGenKclFromProtoImportWarnings checks that importing the files that
-// declare the well-known types doesn't log a warning, unlike importing any
-// other file, whose types can't be resolved.
+// declare the well-known types doesn't log a warning, unlike importing a file
+// that can't be found, whose types can't be resolved.
 func TestGenKclFromProtoImportWarnings(t *testing.T) {
 	var logs bytes.Buffer
 	old := logger.SetLogger(logger.NewStdLogger(&logs, "", "", 0))
@@ -708,8 +832,104 @@ message Event {
 	var buf bytes.Buffer
 	err := GenKcl(&buf, "test.proto", code, &GenKclOptions{Mode: ModeProto})
 	assert2.NoError(t, err)
-	assert2.Equal(t, 1, strings.Count(logs.String(), "unsupported import statement"), logs.String())
-	assert2.Contains(t, logs.String(), "unsupported import statement for google/type/date.proto")
+	assert2.Equal(t, 1, strings.Count(logs.String(), "[WARN]"), logs.String())
+	assert2.Contains(t, logs.String(), "imported file google/type/date.proto not found in ")
+}
+
+// TestGenKclFromProtoInvalidImportPath checks that an import path that isn't
+// relative to an import root, which protoc rejects, is not looked up.
+func TestGenKclFromProtoInvalidImportPath(t *testing.T) {
+	var logs bytes.Buffer
+	old := logger.SetLogger(logger.NewStdLogger(&logs, "", "", 0))
+	defer logger.SetLogger(old)
+
+	dir := writeProtoFiles(t, map[string]string{
+		"meta.proto": `syntax = "proto3";
+message Meta {
+    string name = 1;
+}`,
+		"api/app.proto": `syntax = "proto3";
+import "../meta.proto";
+message App {
+    string name = 1;
+}`,
+	})
+	var buf bytes.Buffer
+	err := GenKcl(&buf, filepath.Join(dir, "api", "app.proto"), nil, &GenKclOptions{})
+	assert2.NoError(t, err)
+	assert2.Equal(t, "schema App:\n    name: str\n\n", strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	assert2.Contains(t, logs.String(), "invalid import path ../meta.proto")
+}
+
+// TestGenKclFromProtoImportErrors checks that a .proto file whose imported
+// files can't be converted fails with an error, and that nothing is written
+// in that case.
+func TestGenKclFromProtoImportErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		files  map[string]string
+		expect string
+	}{
+		{
+			name: "conflicting KCL names",
+			files: map[string]string{
+				"app.proto": `syntax = "proto3";
+package demo;
+import "other.proto";
+message Meta {
+    string name = 1;
+}
+message App {
+    Meta metadata = 1;
+    other.Meta other_metadata = 2;
+}`,
+				"other.proto": `syntax = "proto3";
+package other;
+message Meta {
+    int32 id = 1;
+}`,
+			},
+			expect: `"demo.Meta" and "other.Meta" both convert to the KCL name "Meta"`,
+		},
+		{
+			name: "invalid imported file",
+			files: map[string]string{
+				"app.proto": `syntax = "proto3";
+import "meta.proto";
+message App {
+    string name = 1;
+}`,
+				"meta.proto": `syntax = "proto3";
+message Meta {
+    string name = 1;
+`,
+			},
+			expect: "error parsing imported proto file ",
+		},
+		{
+			name: "type of a file that isn't imported",
+			files: map[string]string{
+				"app.proto": `syntax = "proto3";
+message App {
+    Meta metadata = 1;
+}`,
+				"meta.proto": `syntax = "proto3";
+message Meta {
+    string name = 1;
+}`,
+			},
+			expect: `this "Meta" is not currently supported`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := writeProtoFiles(t, c.files)
+			var buf bytes.Buffer
+			err := GenKcl(&buf, filepath.Join(dir, "app.proto"), nil, &GenKclOptions{})
+			assert2.ErrorContains(t, err, c.expect)
+			assert2.Empty(t, buf.String())
+		})
+	}
 }
 
 // TestGenKclFromProtoErrors checks that a .proto file that can't be converted

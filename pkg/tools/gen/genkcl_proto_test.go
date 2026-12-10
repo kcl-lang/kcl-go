@@ -155,3 +155,61 @@ func TestGenKclFromProtoWellKnownTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestGenKclFromProtoImportedTypes executes the schemas generated for a file
+// whose fields refer to the messages and enums of imported files and asserts
+// that the fields are type-checked against the imported declarations.
+func TestGenKclFromProtoImportedTypes(t *testing.T) {
+	var buf bytes.Buffer
+	if err := GenKcl(&buf, "testdata/proto/imports/demo/api/v1/app.proto", nil, &GenKclOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	app := func(fields string) string {
+		return `a = App {
+    metadata = {
+        name = "web"
+        labels = {values = {tier = "frontend"}}
+        create_time = "2024-01-01T00:00:00Z"
+        owners = [{kind = "Team", name = "infra"}]
+    }
+    phase = "PHASE_RUNNING"
+    containers = [{image = "nginx", resources = {cpu = "500m", memory = "128Mi"}, phase = "PHASE_STOPPED"}]
+    resources_by_name = {web = {cpu = "1", memory = "1Gi"}}
+    owner = AppOwnerOneOf0 {owner_ref = {kind = "Team", name = "infra"}}
+    conditions = [{type = "Ready", ready = True}]
+` + fields + `}`
+	}
+	cases := []struct {
+		instance string
+		wantErr  bool
+	}{
+		{app(""), false},
+		// The imported enum Phase.
+		{app(`    phase = "PHASE_PAUSED"
+`), true},
+		// The message Labels of a file imported by an imported file.
+		{app(`    metadata = {name = "web", labels = {values = {replicas = 3}}, create_time = "2024-01-01T00:00:00Z", owners = []}
+`), true},
+		// The well-known type Timestamp in an imported file.
+		{app(`    metadata = {name = "web", labels = {values = {}}, create_time = 1704067200, owners = []}
+`), true},
+		// The message nested in the imported message ObjectMeta.
+		{app(`    owner = AppOwnerOneOf0 {owner_ref = {kind = "Team"}}
+`), true},
+		// The message Resources declared in another file of the package.
+		{app(`    containers = [{image = "nginx", resources = {cpu = 1, memory = "1Gi"}, phase = "PHASE_RUNNING"}]
+`), true},
+		{app(`    resources_by_name = {web = {cpu = "1"}}
+`), true},
+		// Condition is the message declared in the file, not the one of
+		// the imported file that no field refers to.
+		{app(`    conditions = [{reason = "Ready"}]
+`), true},
+	}
+	for _, c := range cases {
+		_, err := kcl.Run("test.k", kcl.WithCode(buf.String()+"\n"+c.instance))
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: err=%v, wantErr=%v", c.instance, err, c.wantErr)
+		}
+	}
+}

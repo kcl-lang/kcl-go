@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package demo.api.v1;
+
+import public "demo/common/v1/meta.proto";
+
+message Container {
+    string image = 1;
+    Resources resources = 2;
+    demo.common.v1.Phase phase = 3;
+}
+
+message Resources {
+    string cpu = 1;
+    string memory = 2;
+}

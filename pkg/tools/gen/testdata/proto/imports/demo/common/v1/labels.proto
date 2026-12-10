@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package demo.common.v1;
+
+message Labels {
+    map<string, string> values = 1;
+}
