@@ -283,6 +283,65 @@ schema Server:
 
 With `IgnoreDeprecated: true`, the `port` row is left out. Deprecated schemas get a `**Deprecated** since version ...: ...` line under their heading, and `IgnoreDeprecated` leaves them out too, unless an attribute that isn't deprecated uses them. The OpenAPI and JSON Schema documents set `deprecated: true` on the deprecated schemas and attributes, except on attributes whose type is a schema, which are written as a bare `$ref`.
 
+## Generate KCL Schemas from Protobuf Files
+
+`gen.GenKcl` converts the messages and enums of a `.proto` file to KCL schemas, like `kcl import`. The messages and enums of the imported files are converted too when a field uses them, so the generated KCL file stands on its own:
+
+```go
+package main
+
+import (
+	"os"
+
+	"kcl-lang.io/kcl-go/pkg/tools/gen"
+)
+
+func main() {
+	err := gen.GenKcl(os.Stdout, "proto/demo/api/v1/app.proto", nil, &gen.GenKclOptions{Mode: gen.ModeProto})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+For these files:
+
+```protobuf
+// proto/demo/api/v1/app.proto
+syntax = "proto3";
+package demo.api.v1;
+
+import "demo/common/v1/meta.proto";
+
+message App {
+    demo.common.v1.ObjectMeta metadata = 1;
+    int32 replicas = 2;
+}
+
+// proto/demo/common/v1/meta.proto
+syntax = "proto3";
+package demo.common.v1;
+
+message ObjectMeta {
+    string name = 1;
+    map<string, string> labels = 2;
+}
+```
+
+Output:
+
+```python
+schema App:
+    metadata: ObjectMeta
+    replicas: int
+
+schema ObjectMeta:
+    name: str
+    labels: {str:str}
+```
+
+As with protoc, the path of an import is relative to an import root. The file is looked up in the directory of the importing file and then in each of its parent directories, so both `import "meta.proto"` next to the file and `import "demo/common/v1/meta.proto"` from the root of the source tree, `proto/` here, are found. An imported file that isn't found is skipped with a warning, and the conversion fails only if a field uses one of its types. The KCL names of the converted declarations must be unique, so two messages named `ObjectMeta` in different packages can't both be used. The files of the protobuf well-known types, such as `google/protobuf/timestamp.proto`, aren't read: `Timestamp`, `Duration`, `Struct`, the wrappers and the other well-known types are converted to the KCL types of their JSON forms.
+
 ## Documents
 
 See the [KCL website](https://kcl-lang.io)

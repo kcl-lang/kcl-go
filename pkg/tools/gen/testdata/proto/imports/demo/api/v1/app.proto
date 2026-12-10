@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package demo.api.v1;
+
+import "demo/api/v1/resources.proto";
+
+message App {
+    // ObjectMeta is declared in demo/common/v1/meta.proto, which
+    // resources.proto imports publicly.
+    demo.common.v1.ObjectMeta metadata = 1;
+    // Relative to the enclosing package demo.
+    common.v1.Phase phase = 2;
+    // Declared in resources.proto, in the same package.
+    repeated Container containers = 3;
+    map<string, .demo.api.v1.Resources> resources_by_name = 4;
+    oneof owner {
+        demo.common.v1.ObjectMeta.OwnerReference owner_ref = 5;
+        string owner_name = 6;
+    }
+    repeated Condition conditions = 7;
+}
+
+// Unlike demo.common.v1.Condition, which no field refers to.
+message Condition {
+    string type = 1;
+    bool ready = 2;
+}

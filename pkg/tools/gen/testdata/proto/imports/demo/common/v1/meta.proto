@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package demo.common.v1;
+
+import "demo/common/v1/labels.proto";
+import "google/protobuf/timestamp.proto";
+
+message ObjectMeta {
+    message OwnerReference {
+        string kind = 1;
+        string name = 2;
+    }
+
+    string name = 1;
+    Labels labels = 2;
+    google.protobuf.Timestamp create_time = 3;
+    repeated OwnerReference owners = 4;
+}
+
+enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    PHASE_RUNNING = 1;
+    PHASE_STOPPED = 2;
+}
+
+message Condition {
+    string reason = 1;
+}
