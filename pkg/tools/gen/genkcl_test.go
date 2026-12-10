@@ -13,6 +13,7 @@ import (
 	"github.com/goccy/go-yaml"
 	assert2 "github.com/stretchr/testify/assert"
 	kcl "kcl-lang.io/kcl-go"
+	"kcl-lang.io/kcl-go/pkg/logger"
 )
 
 func TestGenKcl(t *testing.T) {
@@ -603,6 +604,78 @@ func TestGenKclFromProto(t *testing.T) {
 		expect := readFileString(t, "./testdata/proto/nested.k")
 		assert2.Equal(t, expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
 	})
+
+	t.Run("well-known types", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := GenKcl(&buf, `./testdata/proto/well_known.proto`, nil, &GenKclOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		expect := readFileString(t, "./testdata/proto/well_known.k")
+		assert2.Equal(t, expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	})
+
+	t.Run("well-known type relative to the package", func(t *testing.T) {
+		code := `syntax = "proto3";
+package google.example;
+import "google/protobuf/duration.proto";
+message Job {
+    protobuf.Duration timeout = 1;
+}
+`
+		var buf bytes.Buffer
+		err := GenKcl(&buf, "test.proto", code, &GenKclOptions{Mode: ModeProto})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		assert2.Equal(t, "schema Job:\n    timeout: str\n\n", strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	})
+
+	t.Run("well-known NullValue with UseIntegersForNumbers", func(t *testing.T) {
+		code := `syntax = "proto3";
+import "google/protobuf/struct.proto";
+message Event {
+    google.protobuf.NullValue nothing = 1;
+}
+`
+		var buf bytes.Buffer
+		err := GenKcl(&buf, "test.proto", code, &GenKclOptions{Mode: ModeProto, UseIntegersForNumbers: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		assert2.Equal(t, "schema Event:\n    nothing: 0\n\n", strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	})
+}
+
+// TestGenKclFromProtoImportWarnings checks that importing the files that
+// declare the well-known types doesn't log a warning, unlike importing any
+// other file, whose types can't be resolved.
+func TestGenKclFromProtoImportWarnings(t *testing.T) {
+	var logs bytes.Buffer
+	old := logger.SetLogger(logger.NewStdLogger(&logs, "", "", 0))
+	defer logger.SetLogger(old)
+
+	code := `syntax = "proto3";
+import "google/protobuf/any.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+import "google/type/date.proto";
+message Event {
+    google.protobuf.Timestamp time = 1;
+}
+`
+	var buf bytes.Buffer
+	err := GenKcl(&buf, "test.proto", code, &GenKclOptions{Mode: ModeProto})
+	assert2.NoError(t, err)
+	assert2.Equal(t, 1, strings.Count(logs.String(), "unsupported import statement"), logs.String())
+	assert2.Contains(t, logs.String(), "unsupported import statement for google/type/date.proto")
 }
 
 // TestGenKclFromProtoErrors checks that a .proto file that can't be converted
@@ -619,9 +692,18 @@ func TestGenKclFromProtoErrors(t *testing.T) {
 			code: `syntax = "proto3";
 message Event {
     string name = 1;
-    google.protobuf.Timestamp time = 2;
+    google.type.Date date = 2;
 }`,
-			expect: `this "google.protobuf.Timestamp" is not currently supported`,
+			expect: `this "google.type.Date" is not currently supported`,
+		},
+		{
+			name: "well-known type without its package",
+			code: `syntax = "proto3";
+package demo;
+message Event {
+    Timestamp time = 1;
+}`,
+			expect: `this "Timestamp" is not currently supported`,
 		},
 		{
 			name: "unknown oneof field type",
