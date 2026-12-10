@@ -173,13 +173,13 @@ schema TopLevelDefinitionConfigsItems0Type:
     ----------
     group : str, optional
         Name of the group this override applies for.
-    "" : any, optional
-    "" : any, optional
+    Type : any, optional
+    Scope : any, optional
     """
 
     group?: str
-    ""?: any
-    ""?: any
+    Type?: any
+    Scope?: any
 
 schema TopLevelDefinitionConfigsItems0TypeOneOf1:
     r"""

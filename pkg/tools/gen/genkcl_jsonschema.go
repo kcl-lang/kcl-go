@@ -109,10 +109,15 @@ func (k *kclGenerator) genSchemaFromJsonSchema(w io.Writer, filename string, src
 }
 
 func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name string) convertResult {
-	// in jsonschema, type is one of True, False and Object
-	// we only convert Object type
+	// A boolean schema has no keywords. true accepts every value, like the
+	// empty schema {}. false accepts none, which no KCL type expresses, so
+	// it is converted like true here, and the properties and union members
+	// that are false are left out by the callers instead.
 	if s.SchemaType != jsonschema.SchemaTypeObject {
-		return convertResult{IsSchema: false}
+		result := convertResult{IsSchema: false, Name: name}
+		result.Type = typePrimitive(typAny)
+		result.property.Name = convertPropertyName(name, ctx.castingOption)
+		return result
 	}
 
 	// For the name of the result, we prefer $id, then name in the function parameter.
@@ -217,6 +222,12 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 			for _, prop := range *v {
 				key := prop.Key
 				val := prop.Value
+				// A property whose schema is false can't be set. It is left
+				// out, as a KCL schema rejects the attributes it doesn't
+				// declare unless it has an index signature.
+				if val.SchemaType == jsonschema.SchemaTypeFalse {
+					continue
+				}
 				propSch := convertSchemaFromJsonSchema(ctx, val, key)
 				_, propSch.Required = required[key]
 				if propSch.IsSchema {
@@ -316,6 +327,9 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 			}
 		case *jsonschema.Defs:
 		case *jsonschema.Ref:
+			if isBooleanSchema(refSch) {
+				continue
+			}
 			if refSch == nil || refSch.OrderedKeywords == nil {
 				logger.GetLogger().Warningf("failed to resolve ref: %s", v.Reference)
 				continue
@@ -333,6 +347,9 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 						switch v := sch.Keywords[key].(type) {
 						case *jsonschema.Ref:
 							refSch := v.ResolveRef(ctx.rootSchema)
+							if isBooleanSchema(refSch) {
+								continue
+							}
 							if refSch == nil || refSch.OrderedKeywords == nil {
 								logger.GetLogger().Warningf("failed to resolve ref: %s, path: %s", v.Reference, strings.Join(ctx.paths, "/"))
 								continue
@@ -550,6 +567,11 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 			})
 		case *jsonschema.OneOf:
 			for i, val := range *v {
+				// A member that is false matches no value, so it adds no
+				// type to the union.
+				if val.SchemaType == jsonschema.SchemaTypeFalse {
+					continue
+				}
 				item := convertSchemaFromJsonSchema(ctx, val, "oneOf"+strconv.Itoa(i))
 				if item.IsSchema {
 					ctx.resultMap[item.schema.Name] = item
@@ -646,6 +668,9 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 						})
 					case *jsonschema.Ref:
 						refSch := v.ResolveRef(ctx.rootSchema)
+						if isBooleanSchema(refSch) {
+							continue
+						}
 						if refSch == nil || refSch.OrderedKeywords == nil {
 							logger.GetLogger().Warningf("failed to resolve ref: %s", v.Reference)
 							continue
@@ -760,6 +785,11 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 			}
 
 			for i, val := range schs {
+				// A member that is false matches no value, so it adds no
+				// type or validation.
+				if val.SchemaType == jsonschema.SchemaTypeFalse {
+					continue
+				}
 				// Check if this schema is validation-only (format, pattern, const, etc.)
 				// const is NEVER validation-only - it goes into type union
 				// format/pattern are validation-only ONLY when there's no type keyword
@@ -1242,6 +1272,12 @@ func jsonTypeToKclTypeName(t string) string {
 		return typNone
 	}
 	return ""
+}
+
+// isBooleanSchema reports whether s is the boolean schema true or false. A
+// `$ref` that resolves to one has no keywords to merge.
+func isBooleanSchema(s *jsonschema.Schema) bool {
+	return s != nil && s.SchemaType != jsonschema.SchemaTypeObject
 }
 
 // objectExists reports whether obj is already on the current path through a
