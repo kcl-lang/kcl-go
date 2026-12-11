@@ -1,0 +1,313 @@
+{
+    "format_version": "1.0",
+    "provider_schemas": {
+        "registry.terraform.io/demo/cloud": {
+            "provider": {
+                "version": 0,
+                "block": {
+                    "description_kind": "plain"
+                }
+            },
+            "resource_schemas": {
+                "cloud_instance": {
+                    "version": 1,
+                    "block": {
+                        "attributes": {
+                            "id": {
+                                "type": "string",
+                                "description_kind": "plain",
+                                "optional": true,
+                                "computed": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "The name of the instance.",
+                                "description_kind": "plain",
+                                "required": true
+                            },
+                            "status": {
+                                "type": [
+                                    "list",
+                                    [
+                                        "object",
+                                        {
+                                            "code": "string",
+                                            "message": "string"
+                                        }
+                                    ]
+                                ],
+                                "description_kind": "plain",
+                                "computed": true
+                            }
+                        },
+                        "block_types": {
+                            "disk": {
+                                "nesting_mode": "map",
+                                "block": {
+                                    "attributes": {
+                                        "size": {
+                                            "type": "number",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        }
+                                    },
+                                    "description": "The extra disks of the instance, by label.",
+                                    "description_kind": "plain"
+                                }
+                            },
+                            "ebs_block_device": {
+                                "nesting_mode": "set",
+                                "block": {
+                                    "attributes": {
+                                        "device_name": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        },
+                                        "volume_size": {
+                                            "type": "number",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        }
+                                    },
+                                    "description_kind": "plain"
+                                }
+                            },
+                            "metadata_options": {
+                                "nesting_mode": "group",
+                                "block": {
+                                    "attributes": {
+                                        "http_tokens": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        }
+                                    },
+                                    "description_kind": "plain"
+                                }
+                            },
+                            "network_interface": {
+                                "nesting_mode": "list",
+                                "block": {
+                                    "attributes": {
+                                        "security_groups": {
+                                            "type": [
+                                                "set",
+                                                "string"
+                                            ],
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        },
+                                        "subnet_id": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        }
+                                    },
+                                    "block_types": {
+                                        "access_config": {
+                                            "nesting_mode": "list",
+                                            "block": {
+                                                "attributes": {
+                                                    "nat_ip": {
+                                                        "type": "string",
+                                                        "description_kind": "plain",
+                                                        "optional": true
+                                                    }
+                                                },
+                                                "description_kind": "plain"
+                                            },
+                                            "max_items": 2
+                                        }
+                                    },
+                                    "description": "The network interfaces of the instance.",
+                                    "description_kind": "plain"
+                                },
+                                "min_items": 1
+                            },
+                            "placement": {
+                                "nesting_mode": "single",
+                                "block": {
+                                    "attributes": {
+                                        "zone": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        }
+                                    },
+                                    "description_kind": "plain"
+                                },
+                                "min_items": 1,
+                                "max_items": 1
+                            },
+                            "root_block_device": {
+                                "nesting_mode": "list",
+                                "block": {
+                                    "attributes": {
+                                        "encrypted": {
+                                            "type": "bool",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        },
+                                        "volume_size": {
+                                            "type": "number",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        }
+                                    },
+                                    "description_kind": "plain"
+                                },
+                                "max_items": 1
+                            },
+                            "timeouts": {
+                                "nesting_mode": "single",
+                                "block": {
+                                    "attributes": {
+                                        "create": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        },
+                                        "delete": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        }
+                                    },
+                                    "description_kind": "plain"
+                                }
+                            }
+                        },
+                        "description": "An instance.",
+                        "description_kind": "plain"
+                    }
+                },
+                "cloud_release": {
+                    "version": 0,
+                    "block": {
+                        "attributes": {
+                            "endpoints": {
+                                "nested_type": {
+                                    "attributes": {
+                                        "url": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        }
+                                    },
+                                    "nesting_mode": "map"
+                                },
+                                "description_kind": "plain",
+                                "optional": true
+                            },
+                            "kubernetes": {
+                                "nested_type": {
+                                    "attributes": {
+                                        "host": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        },
+                                        "insecure": {
+                                            "type": "bool",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        }
+                                    },
+                                    "nesting_mode": "single"
+                                },
+                                "description": "The cluster to deploy the release to.",
+                                "description_kind": "plain",
+                                "required": true
+                            },
+                            "metadata": {
+                                "nested_type": {
+                                    "attributes": {
+                                        "chart": {
+                                            "nested_type": {
+                                                "attributes": {
+                                                    "name": {
+                                                        "type": "string",
+                                                        "description_kind": "plain",
+                                                        "computed": true
+                                                    },
+                                                    "version": {
+                                                        "type": "string",
+                                                        "description_kind": "plain",
+                                                        "computed": true
+                                                    }
+                                                },
+                                                "nesting_mode": "single"
+                                            },
+                                            "description_kind": "plain",
+                                            "computed": true
+                                        },
+                                        "revision": {
+                                            "type": "number",
+                                            "description_kind": "plain",
+                                            "computed": true
+                                        }
+                                    },
+                                    "nesting_mode": "single"
+                                },
+                                "description_kind": "plain",
+                                "computed": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "description_kind": "plain",
+                                "required": true
+                            },
+                            "set": {
+                                "nested_type": {
+                                    "attributes": {
+                                        "name": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        },
+                                        "type": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        },
+                                        "value": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "optional": true
+                                        }
+                                    },
+                                    "nesting_mode": "list"
+                                },
+                                "description": "Custom values to be merged with the values.",
+                                "description_kind": "plain",
+                                "optional": true
+                            },
+                            "values": {
+                                "nested_type": {
+                                    "attributes": {
+                                        "key": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        },
+                                        "value": {
+                                            "type": "string",
+                                            "description_kind": "plain",
+                                            "required": true
+                                        }
+                                    },
+                                    "nesting_mode": "set"
+                                },
+                                "description_kind": "plain",
+                                "optional": true
+                            }
+                        },
+                        "description": "A release.",
+                        "description_kind": "plain"
+                    }
+                }
+            }
+        }
+    }
+}
