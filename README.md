@@ -342,6 +342,107 @@ schema ObjectMeta:
 
 As with protoc, the path of an import is relative to an import root. The file is looked up in the directory of the importing file and then in each of its parent directories, so both `import "meta.proto"` next to the file and `import "demo/common/v1/meta.proto"` from the root of the source tree, `proto/` here, are found. An imported file that isn't found is skipped with a warning, and the conversion fails only if a field uses one of its types. The KCL names of the converted declarations must be unique, so two messages named `ObjectMeta` in different packages can't both be used. The files of the protobuf well-known types, such as `google/protobuf/timestamp.proto`, aren't read: `Timestamp`, `Duration`, `Struct`, the wrappers and the other well-known types are converted to the KCL types of their JSON forms.
 
+## Generate KCL Schemas from Terraform Provider Schemas
+
+`gen.GenKcl` converts the resources of a Terraform provider schema, the output of `terraform providers schema -json`, to KCL schemas, like `kcl import -m terraformschema`. Nested blocks and the nested attributes of providers built on the plugin framework are converted to schemas too:
+
+```go
+package main
+
+import (
+	"os"
+
+	"kcl-lang.io/kcl-go/pkg/tools/gen"
+)
+
+func main() {
+	err := gen.GenKcl(os.Stdout, "schema.json", nil, &gen.GenKclOptions{Mode: gen.ModeTerraformSchema})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+For this provider schema:
+
+```json
+{
+    "format_version": "1.0",
+    "provider_schemas": {
+        "registry.terraform.io/hashicorp/aws": {
+            "resource_schemas": {
+                "aws_instance": {
+                    "version": 1,
+                    "block": {
+                        "attributes": {
+                            "ami": {"type": "string", "optional": true, "computed": true},
+                            "instance_type": {"type": "string", "optional": true, "computed": true}
+                        },
+                        "block_types": {
+                            "ebs_block_device": {
+                                "nesting_mode": "set",
+                                "block": {
+                                    "attributes": {
+                                        "device_name": {"type": "string", "required": true},
+                                        "volume_size": {"type": "number", "optional": true, "computed": true}
+                                    }
+                                }
+                            },
+                            "root_block_device": {
+                                "nesting_mode": "list",
+                                "block": {
+                                    "attributes": {
+                                        "volume_size": {"type": "number", "optional": true, "computed": true}
+                                    }
+                                },
+                                "max_items": 1
+                            },
+                            "timeouts": {
+                                "nesting_mode": "single",
+                                "block": {
+                                    "attributes": {
+                                        "create": {"type": "string", "optional": true}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+Output, without the header and the docstrings:
+
+```python
+schema AwsInstance:
+    ami?: str
+    ebs_block_device?: [AwsInstanceEbsBlockDevice]
+    instance_type?: str
+    root_block_device?: [AwsInstanceRootBlockDevice]
+    timeouts?: AwsInstanceTimeouts
+
+    check:
+        isunique(list(ebs_block_device)) if ebs_block_device
+        len(root_block_device) <= 1 if root_block_device
+
+schema AwsInstanceEbsBlockDevice:
+    device_name: str
+    volume_size?: float
+
+schema AwsInstanceRootBlockDevice:
+    volume_size?: float
+
+schema AwsInstanceTimeouts:
+    create?: str
+```
+
+The nesting mode of a nested block or nested attribute gives the type of the KCL attribute: its schema for `single` and `group`, a list of it for `list` and `set`, and a dict of it, keyed by the block labels, for `map`. The elements of a `set` must be unique, and the `min_items` and `max_items` of a `list` or `set` block are checked. A block is required if `min_items` is at least 1, and a nested attribute if it is `required`.
+
+The schema of a nested block or nested attribute is named after its path, e.g. `AwsInstanceRootBlockDevice` for the block `root_block_device` of `aws_instance`. The schema of an `object` type is named after the attribute with an `Item` suffix, e.g. `ComplianceItem`, and is shared by the attributes with the same name and object type. If another schema has the name of a nested schema already, a number is appended to it, e.g. `ComplianceItem1`. The numbers are the same on every run.
+
 ## Documents
 
 See the [KCL website](https://kcl-lang.io)

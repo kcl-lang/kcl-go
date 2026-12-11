@@ -390,17 +390,84 @@ func TestGenKclFromJsonSchemaBooleanRefs(t *testing.T) {
 }
 
 func TestGenKclFromTerraform(t *testing.T) {
-	input := filepath.Join("testdata", "terraform", "schema.json")
-	expectFilepath := filepath.Join("testdata", "terraform", "expect.k")
-	expect := readFileString(t, expectFilepath)
+	for _, dir := range []string{"terraform", filepath.Join("terraform", "nested"), filepath.Join("terraform", "names")} {
+		t.Run(dir, func(t *testing.T) {
+			input := filepath.Join("testdata", dir, "schema.json")
+			expectFilepath := filepath.Join("testdata", dir, "expect.k")
+			expect := readFileString(t, expectFilepath)
 
-	var buf bytes.Buffer
-	err := GenKcl(&buf, input, nil, &GenKclOptions{})
-	if err != nil {
-		t.Fatal(err)
+			// The output, including the numbers in the names of the nested
+			// schemas, mustn't depend on the order of map iteration.
+			for i := 0; i < 10; i++ {
+				var buf bytes.Buffer
+				err := GenKcl(&buf, input, nil, &GenKclOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				result := buf.Bytes()
+				assert2.Equal(t, expect, string(bytes.ReplaceAll(result, []byte("\r\n"), []byte("\n"))))
+			}
+		})
 	}
-	result := buf.Bytes()
-	assert2.Equal(t, expect, string(bytes.ReplaceAll(result, []byte("\r\n"), []byte("\n"))))
+}
+
+// TestGenKclFromTerraformWarnings checks that the nested attributes, which
+// have a nested_type instead of a type, are converted without a warning, and
+// that a nesting mode that isn't known logs one and gives the any type.
+func TestGenKclFromTerraformWarnings(t *testing.T) {
+	var logs bytes.Buffer
+	old := logger.SetLogger(logger.NewStdLogger(&logs, "", "", 0))
+	defer logger.SetLogger(old)
+
+	code := `{
+  "format_version": "1.0",
+  "provider_schemas": {
+    "registry.terraform.io/demo/cloud": {
+      "resource_schemas": {
+        "cloud_app": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "env": {
+                "nested_type": {
+                  "attributes": {"name": {"type": "string", "required": true}},
+                  "nesting_mode": "list"
+                },
+                "optional": true
+              },
+              "labels": {
+                "nested_type": {
+                  "attributes": {"value": {"type": "string", "optional": true}},
+                  "nesting_mode": "tuple"
+                },
+                "optional": true
+              }
+            },
+            "block_types": {
+              "hook": {
+                "nesting_mode": "",
+                "block": {"attributes": {"command": {"type": "string", "required": true}}}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
+	var buf bytes.Buffer
+	err := GenKcl(&buf, "schema.json", code, &GenKclOptions{Mode: ModeTerraformSchema})
+	assert2.NoError(t, err)
+	assert2.Equal(t, 2, strings.Count(logs.String(), "[WARN]"), logs.String())
+	assert2.Contains(t, logs.String(), `unknown nesting mode "tuple" of CloudAppLabels, use the any type`)
+	assert2.Contains(t, logs.String(), `unknown nesting mode "" of CloudAppHook, use the any type`)
+	result := strings.ReplaceAll(buf.String(), "\r\n", "\n")
+	for _, attr := range []string{"env?: [CloudAppEnv]\n", "labels?: any\n", "hook?: any\n", "schema CloudAppEnv:\n"} {
+		assert2.Contains(t, result, attr)
+	}
+	for _, name := range []string{"CloudAppLabels", "CloudAppHook"} {
+		assert2.NotContains(t, result, name)
+	}
 }
 
 func TestGenKclFromToml(t *testing.T) {
