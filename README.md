@@ -340,6 +340,38 @@ schema ObjectMeta:
     labels: {str:str}
 ```
 
+Comments are kept as documentation, read the way protoc reads them. The comment on the lines right above a message becomes the docstring of its schema, and the comment right above a field, or else the comment at the end of its line, describes its attribute:
+
+```protobuf
+// An App is a deployed application.
+message App {
+    // The name of the app.
+    string name = 1;
+    int32 replicas = 2; // The number of replicas.
+}
+```
+
+Output:
+
+```python
+schema App:
+    r"""
+    An App is a deployed application.
+
+    Attributes
+    ----------
+    name : str, required
+        The name of the app.
+    replicas : int, required
+        The number of replicas.
+    """
+
+    name: str
+    replicas: int
+```
+
+The comment of a oneof describes its attribute and is the docstring of the schemas of its fields. The comment of an enum is written as a `#` comment above its type alias. A comment that is separated from the declaration by a blank line, such as a license header, is left out. A schema gets a docstring only if its message or one of its fields is documented. An attribute whose name is a KCL keyword, such as `filter`, is written as `$filter`.
+
 As with protoc, the path of an import is relative to an import root. The file is looked up in the directory of the importing file and then in each of its parent directories, so both `import "meta.proto"` next to the file and `import "demo/common/v1/meta.proto"` from the root of the source tree, `proto/` here, are found. An imported file that isn't found is skipped with a warning, and the conversion fails only if a field uses one of its types. The KCL names of the converted declarations must be unique, so two messages named `ObjectMeta` in different packages can't both be used. The files of the protobuf well-known types, such as `google/protobuf/timestamp.proto`, aren't read: `Timestamp`, `Duration`, `Struct`, the wrappers and the other well-known types are converted to the KCL types of their JSON forms.
 
 ## Generate KCL Schemas from Terraform Provider Schemas

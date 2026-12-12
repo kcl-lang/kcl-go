@@ -14,8 +14,17 @@ schema Deployment_Container:
 
 type Deployment_Container_PullPolicy = "ALWAYS" | "IF_NOT_PRESENT" | "NEVER"
 schema Deployment_Container_Port:
+    r"""
+    Shadows the top-level Port inside Container.
+
+    Attributes
+    ----------
+    container_port : int, required
+    protocol : str, required
+    """
+
     container_port: int
-    protocol: str
+    $protocol: str
 
 schema Strategy:
     kind: "ROLLING_UPDATE" | "RECREATE"

@@ -1,0 +1,97 @@
+// A detached comment, such as a license header, is not documentation.
+
+syntax = "proto3";
+
+package demo.v1;
+
+import "google/protobuf/descriptor.proto";
+
+// A Service runs replicas of a container image.
+//
+// The replicas are spread over the zones:
+//
+//     zones: ["a", "b"]
+message Service {
+    // The name of the service.
+    string name = 1; // A trailing comment after a leading one is left out.
+    int32 replicas = 2; // The number of replicas.
+    /* The container image. */
+    string image = 3;
+    /*
+     * The ports that the service listens on,
+     * by name.
+     */
+    map<string, int32> ports = 4;
+    /// The labels of the service.
+    repeated string labels = 5;
+    /* The zones of the service,
+       in order of preference. */
+    repeated string zones = 6;
+    // Where the configuration of the service comes from.
+    oneof source {
+        // The configuration, inline.
+        Config config = 7; // A trailing comment after a leading one is left out.
+        string config_ref = 8; // The name of a stored configuration.
+        // The URL of the configuration.
+        string config_url = 9;
+        bytes config_data = 10; /* The configuration, encoded. */
+        option (exclusive) = true; // A trailing comment of an option is left out.
+        string config_path = 11;
+    }
+
+    // A detached comment in a message is not documentation.
+
+    Protocol protocol = 12;
+    // Only these services may call the service, e.g. "frontend". A """ in a
+    // comment can't end the docstring, and \d+ or ${name} are kept as written.
+    string filter = 13;
+    optional string description = 14; // An optional field.
+}
+
+message Config {
+    string data = 1;
+}
+
+message Endpoint {
+    string host = 1; // The host name.
+    int32 port = 2;
+    Protocol protocol = 3; // The protocol of the endpoint.
+}
+
+// A Ping has no fields.
+message Ping {}
+
+// A Rule matches requests.
+message Rule { // A trailing comment of a message is left out.
+    message Match {} // A trailing comment of a nested message is left out.
+    string path = 1;
+    enum Action {
+        ACTION_UNSPECIFIED = 0;
+    } // A trailing comment of a nested enum is left out.
+    // The action to take.
+    Action action = 2;
+    oneof target { // A trailing comment of a oneof is left out.
+        string host = 3;
+        string url = 4 [
+            deprecated = true
+        ]; // The URL of the target.
+        string service = 5;
+    }
+}
+
+/*
+ * A Protocol is a network protocol.
+ */
+enum Protocol {
+    // TCP is the default.
+    TCP = 0;
+    UDP = 1; // UDP.
+}
+
+enum Status {
+    STATUS_UNSPECIFIED = 0;
+}
+
+extend google.protobuf.OneofOptions {
+    bool exclusive = 50000;
+}
