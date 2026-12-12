@@ -46,6 +46,28 @@ func TestFormatNameEvaluates(t *testing.T) {
 	}
 }
 
+// TestFormatComment checks that formatComment writes each line of a text as a
+// KCL comment line.
+func TestFormatComment(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want string
+	}{
+		{text: "A const.\n", want: "# A const."},
+		{text: "A const\non two lines.", want: "# A const\n# on two lines."},
+		{text: "A const.\n\nMore.\n", want: "# A const.\n#\n# More."},
+		{text: "A const.\r\nMore.\r\n", want: "# A const.\n# More."},
+		{text: "Indented:\n\tcode\n", want: "# Indented:\n# \tcode"},
+	} {
+		got := formatComment(tc.text)
+		assert2.Equal(t, tc.want, got, tc.text)
+		// The comment is valid KCL in front of a statement.
+		if _, err := kcl.Run("main.k", kcl.WithCode(got+"\na = 1\n")); err != nil {
+			t.Errorf("%q: %v", got, err)
+		}
+	}
+}
+
 // TestFormatValueStringEvaluates checks that the strings written by
 // formatValue are valid KCL and evaluate to the original string, and that
 // the readable raw triple-quoted form is kept where it can be.
