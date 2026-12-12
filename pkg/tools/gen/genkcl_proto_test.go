@@ -213,3 +213,102 @@ func TestGenKclFromProtoImportedTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestGenKclFromProtoComments reads the documentation of the schemas
+// generated for a file with comments back with KCL, and asserts that each
+// schema and attribute has the documentation of its message or field.
+func TestGenKclFromProtoComments(t *testing.T) {
+	var buf bytes.Buffer
+	if err := GenKcl(&buf, "testdata/proto/comments.proto", nil, &GenKclOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	types, err := kcl.GetSchemaTypeMapping("test.k", buf.String(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := "Where the configuration of the service comes from."
+	want := map[string]struct {
+		doc   string
+		attrs map[string]string
+	}{
+		"Service": {
+			// KCL joins the lines of the description of a schema.
+			doc: `A Service runs replicas of a container image.  The replicas are spread over the zones:  zones: ["a", "b"]`,
+			attrs: map[string]string{
+				"name":     "The name of the service.",
+				"replicas": "The number of replicas.",
+				"image":    "The container image.",
+				"ports":    "The ports that the service listens on,\nby name.",
+				"labels":   "The labels of the service.",
+				"zones":    "The zones of the service,\nin order of preference.",
+				"source":   source,
+				"protocol": "",
+				"filter": "Only these services may call the service, e.g. \"frontend\". A \"\"\\\" in a\n" +
+					"comment can't end the docstring, and \\d+ or ${name} are kept as written.",
+				"description": "An optional field.",
+			},
+		},
+		"Config":   {attrs: map[string]string{"data": ""}},
+		"Endpoint": {doc: "Endpoint", attrs: map[string]string{"host": "The host name.", "port": "", "protocol": "The protocol of the endpoint."}},
+		"Ping":     {doc: "A Ping has no fields.", attrs: map[string]string{}},
+		// The comments at the end of the lines of the message, of the
+		// nested message and enum and of the oneof aren't documentation.
+		"Rule":                {doc: "A Rule matches requests.", attrs: map[string]string{"path": "", "action": "The action to take.", "target": ""}},
+		"Rule_Match":          {attrs: map[string]string{}},
+		"RuleTargetOneOf0":    {attrs: map[string]string{"host": ""}},
+		"RuleTargetOneOf1":    {doc: "RuleTargetOneOf1", attrs: map[string]string{"url": "The URL of the target."}},
+		"RuleTargetOneOf2":    {attrs: map[string]string{"service": ""}},
+		"ServiceSourceOneOf0": {doc: source, attrs: map[string]string{"config": "The configuration, inline."}},
+		"ServiceSourceOneOf1": {doc: source, attrs: map[string]string{"config_ref": "The name of a stored configuration."}},
+		"ServiceSourceOneOf2": {doc: source, attrs: map[string]string{"config_url": "The URL of the configuration."}},
+		"ServiceSourceOneOf3": {doc: source, attrs: map[string]string{"config_data": "The configuration, encoded."}},
+		"ServiceSourceOneOf5": {doc: source, attrs: map[string]string{"config_path": ""}},
+	}
+	if len(types) != len(want) {
+		t.Errorf("got %d schemas, want %d", len(types), len(want))
+	}
+	for name, w := range want {
+		typ, ok := types[name]
+		if !ok {
+			t.Errorf("schema %s not found", name)
+			continue
+		}
+		if typ.Description != w.doc {
+			t.Errorf("schema %s: got doc %q, want %q", name, typ.Description, w.doc)
+		}
+		if len(typ.Properties) != len(w.attrs) {
+			t.Errorf("schema %s: got %d attributes, want %d", name, len(typ.Properties), len(w.attrs))
+		}
+		for attr, doc := range w.attrs {
+			prop, ok := typ.Properties[attr]
+			if !ok {
+				t.Errorf("schema %s: attribute %s not found", name, attr)
+				continue
+			}
+			if prop.Description != doc {
+				t.Errorf("schema %s: attribute %s: got doc %q, want %q", name, attr, prop.Description, doc)
+			}
+		}
+	}
+
+	// The field named after the KCL keyword filter can be set.
+	result, err := kcl.Run("test.k", kcl.WithCode(buf.String()+`
+s = Service {
+    name = "web"
+    replicas = 2
+    image = "nginx"
+    ports = {http = 80}
+    labels = []
+    zones = ["a"]
+    source = ServiceSourceOneOf1 {config_ref = "web"}
+    protocol = "TCP"
+    $filter = "frontend"
+}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := result.First().GetValue("s.filter"); got != "frontend" {
+		t.Errorf("got s.filter %v, want frontend", got)
+	}
+}

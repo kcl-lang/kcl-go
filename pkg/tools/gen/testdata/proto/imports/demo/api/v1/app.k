@@ -1,4 +1,21 @@
 schema App:
+    r"""
+    App
+
+    Attributes
+    ----------
+    metadata : ObjectMeta, required
+        ObjectMeta is declared in demo/common/v1/meta.proto, which
+        resources.proto imports publicly.
+    phase : "PHASE_UNSPECIFIED" | "PHASE_RUNNING" | "PHASE_STOPPED", required
+        Relative to the enclosing package demo.
+    containers : [Container], required
+        Declared in resources.proto, in the same package.
+    resources_by_name : {str:Resources}, required
+    owner : AppOwnerOneOf0 | AppOwnerOneOf1, required
+    conditions : [Condition], required
+    """
+
     metadata: ObjectMeta
     phase: "PHASE_UNSPECIFIED" | "PHASE_RUNNING" | "PHASE_STOPPED"
     containers: [Container]
@@ -7,7 +24,16 @@ schema App:
     conditions: [Condition]
 
 schema Condition:
-    type: str
+    r"""
+    Unlike demo.common.v1.Condition, which no field refers to.
+
+    Attributes
+    ----------
+    type : str, required
+    ready : bool, required
+    """
+
+    $type: str
     ready: bool
 
 schema ObjectMeta:
