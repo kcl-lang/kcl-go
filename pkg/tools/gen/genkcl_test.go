@@ -1495,4 +1495,13 @@ func TestGenKclFromGoStructConsts(t *testing.T) {
 	// its own constant expression.
 	assert2.Contains(t, got, "TwoA = 10")
 	assert2.Contains(t, got, "TwoB = 20")
+
+	// The doc comments of the consts are written as KCL comments, so the
+	// generated code runs and gives the values of the consts.
+	assert2.Contains(t, got, "# MaxRetries is a typed int const.\nMaxRetries: int = 5\n")
+	result, err := kcl.Run("main.k", kcl.WithCode(got))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	assert2.JSONEq(t, `{"Enabled": true, "HexPort": 8080, "MaxRetries": 5, "Name": "kcl", "Pi": 3.14, "TwoA": 10, "TwoB": 20}`, result.GetRawJsonResult())
 }

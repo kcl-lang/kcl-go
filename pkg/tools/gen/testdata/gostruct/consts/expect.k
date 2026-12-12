@@ -4,44 +4,30 @@ Editing this file might prove futile when you re-run the KCL auto-gen generate c
 """
 
 
-Enabled is a typed bool const.
-
-
+# Enabled is a typed bool const.
 Enabled: bool = True
 
-HexPort demonstrates a typed int with a non-decimal literal that has
-to be evaluated by the Go type checker before the generator sees it.
-
-
+# HexPort demonstrates a typed int with a non-decimal literal that has
+# to be evaluated by the Go type checker before the generator sees it.
 HexPort: int = 8080
 
-MaxRetries is a typed int const.
-
-
+# MaxRetries is a typed int const.
 MaxRetries: int = 5
 
-Name is an untyped string const.
-
-
+# Name is an untyped string const.
 Name = "kcl"
 
-Pi is an untyped floating-point const. The float64 approximation is
-what gets emitted — Go stores it as the exact rational 157/50 but
-users expect to see `3.14`.
-
-
+# Pi is an untyped floating-point const. The float64 approximation is
+# what gets emitted — Go stores it as the exact rational 157/50 but
+# users expect to see `3.14`.
 Pi = 3.14
 
-TwoNames demonstrates a single ValueSpec with multiple names — both
-are emitted, each bound to its respective constant expression.
-
-
+# TwoNames demonstrates a single ValueSpec with multiple names — both
+# are emitted, each bound to its respective constant expression.
 TwoA = 10
 
-TwoNames demonstrates a single ValueSpec with multiple names — both
-are emitted, each bound to its respective constant expression.
-
-
+# TwoNames demonstrates a single ValueSpec with multiple names — both
+# are emitted, each bound to its respective constant expression.
 TwoB = 20
 
 

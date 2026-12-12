@@ -36,6 +36,7 @@ var funcs = template.FuncMap{
 	"formatValue":           formatValue,
 	"formatValueWithEscape": formatValueWithEscape,
 	"formatName":            formatName,
+	"formatComment":         formatComment,
 	"condExpr":              condExpr,
 	"indentLines":           indentLines,
 	"isKclData": func(v any) bool {
@@ -197,6 +198,21 @@ func formatName(name string) string {
 	}
 
 	return name
+}
+
+// formatComment returns the text s, e.g. the doc comment of a Go const, as a
+// KCL comment: a `#` line for each line of s, without a line break at the end.
+func formatComment(s string) string {
+	s = strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		if line == "" {
+			lines[i] = "#"
+		} else {
+			lines[i] = "# " + line
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // quoteKclString returns s as a double-quoted KCL string literal that
