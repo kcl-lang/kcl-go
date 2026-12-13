@@ -188,9 +188,13 @@ func (p *printer) walkValue(v any) error {
 			if i > 0 {
 				p.writeConfigSep()
 			}
-			p.walkValue(item.Key)
+			if err := p.walkValue(item.Key); err != nil {
+				return err
+			}
 			p.write(" = ")
-			p.walkValue(item.Value)
+			if err := p.walkValue(item.Value); err != nil {
+				return err
+			}
 		}
 		p.writeConfigEnd()
 		return nil
@@ -203,7 +207,9 @@ func (p *printer) walkValue(v any) error {
 			}
 			p.write(formatName(item.Key))
 			p.write(" = ")
-			p.walkValue(item.Value)
+			if err := p.walkValue(item.Value); err != nil {
+				return err
+			}
 		}
 		p.writeConfigEnd()
 		return nil
