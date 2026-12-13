@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/emicklei/proto"
 	"github.com/goccy/go-yaml"
 	assert2 "github.com/stretchr/testify/assert"
 	kcl "kcl-lang.io/kcl-go"
@@ -760,6 +761,59 @@ message Event {
 		expect := readFileString(t, "./testdata/proto/imports/demo/api/v1/app.k")
 		assert2.Equal(t, expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
 	})
+
+	t.Run("comments", func(t *testing.T) {
+		var buf bytes.Buffer
+		err := GenKcl(&buf, `./testdata/proto/comments.proto`, nil, &GenKclOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		expect := readFileString(t, "./testdata/proto/comments.k")
+		assert2.Equal(t, expect, strings.ReplaceAll(buf.String(), "\r\n", "\n"))
+	})
+}
+
+// TestProtoDoc checks how the text of a comment before a message is turned
+// into documentation.
+func TestProtoDoc(t *testing.T) {
+	cases := []struct {
+		name    string
+		comment string
+		want    string
+	}{
+		{"line comments", "// A message.\n//\n// Example:\n//\n//     a = 1", "A message.\n\nExample:\n\n    a = 1"},
+		{"line comments without spaces", "//A message.\n//  Indented.", "A message.\n  Indented."},
+		{"triple slashes", "/// A message.", "A message."},
+		{"tabs", "//\tA message.\n//\t\tIndented.", "A message.\n\tIndented."},
+		{"CRLF line breaks", "// A message.\r\n// More.\r", "A message.\nMore."},
+		{"block comment on one line", "/* A message. */", "A message."},
+		{"block comment", "/* A message,\n   on two lines. */", "A message,\non two lines."},
+		{"block comment with asterisks", "/**\n * A message.\n *\n * Example:\n *     a = 1\n */", "A message.\n\nExample:\n    a = 1"},
+		{"block comment with text after the opening", "/** A message.\n *  More. */", "A message.\nMore."},
+		{"banner", "/*********\n * A message.\n *********/", "A message."},
+		{"empty", "//", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			code := "syntax = \"proto3\";\n" + c.comment + "\nmessage M {}\n"
+			definitions, err := proto.NewParser(strings.NewReader(code)).Parse()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var message *proto.Message
+			for _, element := range definitions.Elements {
+				if m, ok := element.(*proto.Message); ok {
+					message = m
+				}
+			}
+			if message == nil || message.Comment == nil {
+				t.Fatalf("no comment parsed for the message in %q", code)
+			}
+			assert2.Equal(t, c.want, protoDoc(message.Comment))
+		})
+	}
+	assert2.Equal(t, "", protoDoc(nil))
 }
 
 // writeProtoFiles writes files, which maps slash-separated paths to contents,
