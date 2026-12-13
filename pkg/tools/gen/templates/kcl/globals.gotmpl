@@ -1,6 +1,6 @@
 {{- range .Globals }}
 {{- if .Description }}
-{{ indentLines .Description "" }}
-{{ end }}
+{{ formatComment .Description }}
+{{- end }}
 {{ formatName .Name }}{{- if .Type }}: {{ .Type }}{{ end }} = {{ formatValue .Value }}
 {{ end -}}
