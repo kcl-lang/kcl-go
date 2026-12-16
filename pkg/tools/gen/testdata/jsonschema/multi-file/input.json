@@ -1,0 +1,36 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "Drawing.json",
+	"type": "object",
+	"properties": {
+		"shapes": {
+			"type": "array",
+			"items": {
+				"oneOf": [
+					{ "$ref": "Circle.json" },
+					{ "$ref": "Square.json" }
+				]
+			}
+		},
+		"origin": {
+			"$ref": "common/Point.json",
+			"description": "The point that the shapes are relative to."
+		},
+		"author": { "$ref": "common/types.json#/$defs/Person" },
+		"metadata": { "$ref": "#/$defs/Metadata" },
+		"background": { "$ref": "Color.json", "default": "white" },
+		"history": {
+			"type": "array",
+			"items": { "$ref": "Drawing.json" }
+		}
+	},
+	"required": ["shapes"],
+	"$defs": {
+		"Metadata": {
+			"type": "object",
+			"properties": {
+				"version": { "type": "integer" }
+			}
+		}
+	}
+}

@@ -132,3 +132,45 @@ func TestGenKclFromJsonSchemaBooleanSubschemas(t *testing.T) {
 		}
 	}
 }
+
+// TestGenKclFromJsonSchemaMultiFile executes the schemas generated for a JSON
+// Schema whose `$ref`s point to other files, and asserts that the values are
+// type-checked against the schemas of these files.
+func TestGenKclFromJsonSchemaMultiFile(t *testing.T) {
+	var buf bytes.Buffer
+	input := filepath.Join("testdata", "jsonschema", "multi-file", "input.json")
+	if err := GenKcl(&buf, input, nil, &GenKclOptions{Mode: ModeJsonSchema}); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		instance string
+		wantErr  bool
+	}{
+		{`x = Drawing{
+    shapes = [
+        Circle{name = "a", radius = 1.5, center = {x = 0.0, y = 1.0, color = "black"}}
+        Square{name = "b", size = 2.0, fill = "white", mask = {name = "c", radius = 1.0}}
+    ]
+    origin = {x = 0.0, y = 0.0}
+    author = {email = "a@b.c", metadata = {team = "design"}}
+    metadata = {version = 2}
+    history = [{shapes = []}]
+}`, false},
+		// radius must be greater than 0 in Circle.json.
+		{`x = Drawing{shapes = [Circle{name = "a", radius = 0.0}]}`, true},
+		// name is required in common/Named.json, through Shape.json.
+		{`x = Drawing{shapes = [Square{size = 1.0}]}`, true},
+		{`x = Drawing{shapes = [], origin = {x = 0.0, y = 0.0, color = "red"}}`, true},
+		{`x = Drawing{shapes = [], author = {email = "a"}}`, true},
+		// The two Metadata definitions are kept apart.
+		{`x = Drawing{shapes = [], metadata = {team = "design"}}`, true},
+		{`x = Drawing{shapes = [], author = {metadata = {version = 2}}}`, true},
+		{`x = Drawing{shapes = [], history = [{shapes = 1}]}`, true},
+	}
+	for _, c := range cases {
+		_, err := kcl.Run("test.k", kcl.WithCode(buf.String()+"\n"+c.instance))
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: err=%v, wantErr=%v", c.instance, err, c.wantErr)
+		}
+	}
+}

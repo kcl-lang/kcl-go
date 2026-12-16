@@ -61,9 +61,9 @@ schema Container:
     ----------
     image : str, required
         The Docker image to use as the container to run the action. The value can be the Docker Hub image name or a registry name.
-    credentials : WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesCredentials, optional
+    credentials : WorkflowJobsPatternProperties0OneOf0ContainerOneOf1Credentials, optional
         If the image's container registry requires authentication to pull the image, you can use credentials to set a map of the username and password. The credentials are the same values that you would provide to the `docker login` command.
-    env : WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesEnvOneOf0 | str, optional
+    env : WorkflowJobsPatternProperties0OneOf0ContainerOneOf1EnvOneOf0 | str, optional
         Sets an array of environment variables in the container.
     ports : [float | str], optional
         Sets an array of ports to expose on the container.
@@ -76,8 +76,8 @@ schema Container:
     """
 
     image: str
-    credentials?: WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesCredentials
-    env?: WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesEnvOneOf0 | str
+    credentials?: WorkflowJobsPatternProperties0OneOf0ContainerOneOf1Credentials
+    env?: WorkflowJobsPatternProperties0OneOf0ContainerOneOf1EnvOneOf0 | str
     ports?: [float | str]
     volumes?: [str]
     options?: str
@@ -88,14 +88,14 @@ schema Container:
 
 schema Defaults:
     r"""
-    A map of default settings that will apply to all steps in the job.
+    A map of default settings that will apply to all jobs in the workflow.
 
     Attributes
     ----------
-    run : WorkflowJobsPatternProperties0OneOf0DefaultsRun, optional
+    run : WorkflowDefaultsRun, optional
     """
 
-    run?: WorkflowJobsPatternProperties0OneOf0DefaultsRun
+    run?: WorkflowDefaultsRun
 
 schema Env:
     r"""
@@ -255,7 +255,7 @@ schema Ref:
 
     Attributes
     ----------
-    branches : [str | str | str], optional
+    branches : [str], optional
         When using the push and pull_request events, you can configure a workflow to run on specific branches or tags. If you only define only tags or only branches, the workflow won't run for events affecting the undefined Git ref.
         The branches, branches-ignore, tags, and tags-ignore keywords accept glob patterns that use the * and ** wildcard characters to match more than one branch or tag name. For more information, see https://help.github.com/en/github/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet.
         The patterns defined in branches and tags are evaluated against the Git ref's name. For example, defining the pattern mona/octocat in branches will match the refs/heads/mona/octocat Git ref. The pattern releases/** will match the refs/heads/releases/10 Git ref.
@@ -265,7 +265,7 @@ schema Ref:
         You can exclude tags and branches using the ! character. The order that you define patterns matters.
         - A matching negative pattern (prefixed with !) after a positive match will exclude the Git ref.
         - A matching positive pattern after a negative match will include the Git ref again.
-    "branches-ignore" : [str | str | str], optional
+    "branches-ignore" : [str], optional
         When using the push and pull_request events, you can configure a workflow to run on specific branches or tags. If you only define only tags or only branches, the workflow won't run for events affecting the undefined Git ref.
         The branches, branches-ignore, tags, and tags-ignore keywords accept glob patterns that use the * and ** wildcard characters to match more than one branch or tag name. For more information, see https://help.github.com/en/github/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet.
         The patterns defined in branches and tags are evaluated against the Git ref's name. For example, defining the pattern mona/octocat in branches will match the refs/heads/mona/octocat Git ref. The pattern releases/** will match the refs/heads/releases/10 Git ref.
@@ -275,7 +275,7 @@ schema Ref:
         You can exclude tags and branches using the ! character. The order that you define patterns matters.
         - A matching negative pattern (prefixed with !) after a positive match will exclude the Git ref.
         - A matching positive pattern after a negative match will include the Git ref again.
-    tags : [str | str | str], optional
+    tags : [str], optional
         When using the push and pull_request events, you can configure a workflow to run on specific branches or tags. If you only define only tags or only branches, the workflow won't run for events affecting the undefined Git ref.
         The branches, branches-ignore, tags, and tags-ignore keywords accept glob patterns that use the * and ** wildcard characters to match more than one branch or tag name. For more information, see https://help.github.com/en/github/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet.
         The patterns defined in branches and tags are evaluated against the Git ref's name. For example, defining the pattern mona/octocat in branches will match the refs/heads/mona/octocat Git ref. The pattern releases/** will match the refs/heads/releases/10 Git ref.
@@ -285,7 +285,7 @@ schema Ref:
         You can exclude tags and branches using the ! character. The order that you define patterns matters.
         - A matching negative pattern (prefixed with !) after a positive match will exclude the Git ref.
         - A matching positive pattern after a negative match will include the Git ref again.
-    "tags-ignore" : [str | str | str], optional
+    "tags-ignore" : [str], optional
         When using the push and pull_request events, you can configure a workflow to run on specific branches or tags. If you only define only tags or only branches, the workflow won't run for events affecting the undefined Git ref.
         The branches, branches-ignore, tags, and tags-ignore keywords accept glob patterns that use the * and ** wildcard characters to match more than one branch or tag name. For more information, see https://help.github.com/en/github/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet.
         The patterns defined in branches and tags are evaluated against the Git ref's name. For example, defining the pattern mona/octocat in branches will match the refs/heads/mona/octocat Git ref. The pattern releases/** will match the refs/heads/releases/10 Git ref.
@@ -295,13 +295,13 @@ schema Ref:
         You can exclude tags and branches using the ! character. The order that you define patterns matters.
         - A matching negative pattern (prefixed with !) after a positive match will exclude the Git ref.
         - A matching positive pattern after a negative match will include the Git ref again.
-    paths : [str | str | str], optional
+    paths : [str], optional
         When using the push and pull_request events, you can configure a workflow to run when at least one file does not match paths-ignore or at least one modified file matches the configured paths. Path filters are not evaluated for pushes to tags.
         The paths-ignore and paths keywords accept glob patterns that use the * and ** wildcard characters to match more than one path name. For more information, see https://help.github.com/en/github/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet.
         You can exclude paths using two types of filters. You cannot use both of these filters for the same event in a workflow.
         - paths-ignore - Use the paths-ignore filter when you only need to exclude path names.
         - paths - Use the paths filter when you need to filter paths for positive matches and exclude paths.
-    "paths-ignore" : [str | str | str], optional
+    "paths-ignore" : [str], optional
         When using the push and pull_request events, you can configure a workflow to run when at least one file does not match paths-ignore or at least one modified file matches the configured paths. Path filters are not evaluated for pushes to tags.
         The paths-ignore and paths keywords accept glob patterns that use the * and ** wildcard characters to match more than one path name. For more information, see https://help.github.com/en/github/automating-your-workflow-with-github-actions/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet.
         You can exclude paths using two types of filters. You cannot use both of these filters for the same event in a workflow.
@@ -309,12 +309,12 @@ schema Ref:
         - paths - Use the paths filter when you need to filter paths for positive matches and exclude paths.
     """
 
-    branches?: [str | str | str]
-    "branches-ignore"?: [str | str | str]
-    tags?: [str | str | str]
-    "tags-ignore"?: [str | str | str]
-    paths?: [str | str | str]
-    "paths-ignore"?: [str | str | str]
+    branches?: [str]
+    "branches-ignore"?: [str]
+    tags?: [str]
+    "tags-ignore"?: [str]
+    paths?: [str]
+    "paths-ignore"?: [str]
     [key: str]: [str]
 
     check:
@@ -418,21 +418,6 @@ schema WorkflowJobsPatternProperties0OneOf0ContainerOneOf1EnvOneOf0:
 
     [...str]: str | float | bool
 
-schema WorkflowJobsPatternProperties0OneOf0DefaultsRun:
-    r"""
-    WorkflowJobsPatternProperties0OneOf0DefaultsRun
-
-    Attributes
-    ----------
-    shell : str | "bash" | "pwsh" | "python" | "sh" | "cmd" | "powershell", optional
-        You can override the default shell settings in the runner's operating system using the shell keyword. You can use built-in shell keywords, or you can define a custom set of shell options.
-    "working-directory" : str, optional
-        Using the working-directory keyword, you can specify the working directory of where to run the command.
-    """
-
-    shell?: str | "bash" | "pwsh" | "python" | "sh" | "cmd" | "powershell"
-    "working-directory"?: str
-
 schema WorkflowJobsPatternProperties0OneOf0EnvOneOf0:
     r"""
     WorkflowJobsPatternProperties0OneOf0EnvOneOf0
@@ -456,26 +441,6 @@ schema WorkflowJobsPatternProperties0OneOf0Services:
     """
 
     [...str]: Container
-
-schema WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesCredentials:
-    r"""
-    If the image's container registry requires authentication to pull the image, you can use credentials to set a map of the username and password. The credentials are the same values that you would provide to the `docker login` command.
-
-    Attributes
-    ----------
-    username : str, optional
-    password : str, optional
-    """
-
-    username?: str
-    password?: str
-
-schema WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesEnvOneOf0:
-    r"""
-    WorkflowJobsPatternProperties0OneOf0ServicesAdditionalPropertiesEnvOneOf0
-    """
-
-    [...str]: str | float | bool
 
 schema WorkflowJobsPatternProperties0OneOf0StepsItems0:
     r"""
@@ -597,7 +562,7 @@ schema WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items
     WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3
     """
 
-    [...str]: str | float | bool | WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3 | [str | float | bool | WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3 | any]
+    [...str]: str | float | bool | WorkflowJobsPatternProperties0OneOf0StrategyMatrixPatternProperties0Items0AdditionalPropertiesOneOf3 | [any]
 
 schema WorkflowJobsPatternProperties0OneOf1SecretsOneOf0OneOf0:
     r"""
