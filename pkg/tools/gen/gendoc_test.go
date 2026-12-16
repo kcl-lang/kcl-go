@@ -12,6 +12,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	assert2 "github.com/stretchr/testify/assert"
+	kcl "kcl-lang.io/kcl-go"
+	"kcl-lang.io/kcl-go/pkg/3rdparty/jsonschema"
 )
 
 func TestIndexContent(t *testing.T) {
@@ -384,6 +386,169 @@ func TestDocGenerateJsonSchema(t *testing.T) {
 	if _, err := os.Stat(secretFile); err == nil {
 		t.Fatalf("expected %s to be filtered out, but it exists", secretFile)
 	}
+}
+
+// genDocs generates the documents of the KCL package testdata/doc/<pkg> and
+// returns the directory that holds them.
+func genDocs(t *testing.T, pkg string, format Format) string {
+	t.Helper()
+	gotDir := t.TempDir()
+	genOpts := GenOpts{
+		Path:   filepath.Join("testdata", "doc", pkg),
+		Format: string(format),
+		Target: gotDir,
+	}
+	genContext, err := genOpts.ValidateComplete()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := genContext.GenDoc(); err != nil {
+		t.Fatalf("generate failed: %s", err)
+	}
+	return filepath.Join(gotDir, "docs")
+}
+
+// TestDocGenerateJsonSchemaGolden compares the JSON Schema documents with the
+// expected ones: the document of a schema holds the definitions of the
+// schemas it refers to, and the types, enums and defaults are those of JSON
+// Schema.
+func TestDocGenerateJsonSchemaGolden(t *testing.T) {
+	expectDir := filepath.Join("testdata", "doc", "json_schema", "json-schema")
+	gotDir := genDocs(t, "json_schema", JsonSchema)
+	fileNames := func(dir string) (names []string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		return names
+	}
+	assert2.Equal(t, fileNames(expectDir), fileNames(gotDir))
+	for _, name := range fileNames(expectDir) {
+		expect, err := os.ReadFile(filepath.Join(expectDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(gotDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert2.JSONEq(t, string(expect), string(got), name)
+	}
+}
+
+// TestDocGenerateJsonSchemaValidate validates data with the generated JSON
+// Schema document of the Server schema and with the KCL schema itself, which
+// have to agree.
+func TestDocGenerateJsonSchemaValidate(t *testing.T) {
+	document, err := os.ReadFile(filepath.Join(genDocs(t, "json_schema", JsonSchema), "Server.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := &jsonschema.Schema{}
+	if err := json.Unmarshal(document, schema); err != nil {
+		t.Fatal(err)
+	}
+	validate := func(data string) error {
+		keyErrors, err := schema.ValidateBytes(t.Context(), []byte(data))
+		if err != nil {
+			return err
+		}
+		if len(keyErrors) > 0 {
+			return keyErrors[0]
+		}
+		return nil
+	}
+	server := func(attributes string) string {
+		return `{"kind": "Server", "name": "web", "ports": [{"port": 80, "protocol": "TCP"}]` + attributes + `}`
+	}
+	schemaFile := filepath.Join("testdata", "doc", "json_schema", "main.k")
+	for _, tc := range []struct {
+		data  string
+		valid bool
+	}{
+		{data: server(``), valid: true},
+		{data: server(`, "routes": [{"path": "/", "routes": [{"path": "/a"}]}]`), valid: true},
+		{data: server(`, "routes": [{"path": "/", "routes": [{"path": 1}]}]`)},
+		{data: server(`, "backend": "localhost"`), valid: true},
+		{data: server(`, "backend": {"host": "localhost", "port": {"port": 80, "protocol": "UDP"}}`), valid: true},
+		{data: server(`, "backend": {"host": "localhost", "port": {"port": 80, "protocol": "ICMP"}}`)},
+		{data: server(`, "backend": 1`)},
+		{data: server(`, "debug": true, "weight": 1, "labels": {"a": "b"}, "args": []`), valid: true},
+		{data: server(`, "debug": 1`)},
+		{data: server(`, "labels": {"a": 1}`)},
+		{data: server(`, "args": [1]`)},
+		{data: server(`, "replicas": 3`), valid: true},
+		{data: server(`, "replicas": 4`)},
+		{data: server(`, "timeout": 10`), valid: true},
+		{data: server(`, "timeout": "default"`), valid: true},
+		{data: server(`, "timeout": "never"`)},
+		{data: server(`, "extra": "text"`), valid: true},
+		{data: server(`, "extra": [1, {"a": true}]`), valid: true},
+		{data: `{"kind": "Client", "name": "web", "ports": []}`},
+		{data: `{"kind": "Server", "ports": []}`},
+	} {
+		err := validate(tc.data)
+		assert2.Equal(t, tc.valid, err == nil, "JSON Schema: %s: %v", tc.data, err)
+
+		dataFile := filepath.Join(t.TempDir(), "data.json")
+		if err := os.WriteFile(dataFile, []byte(tc.data), 0644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = kcl.Validate(dataFile, schemaFile, &kcl.ValidateOptions{Schema: "Server"})
+		assert2.Equal(t, tc.valid, err == nil, "KCL: %s: %v", tc.data, err)
+	}
+
+	// The output of KCL code that uses the schema is valid too, including the
+	// defaults and the numbers with a unit.
+	code, err := os.ReadFile(schemaFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := kcl.Run(schemaFile, kcl.WithCode(string(code)+`
+Server {
+    name = "web"
+    ports = [{port = 8080}, {protocol = "UDP"}]
+    backend = network.Backend {host = "localhost", port = {}}
+    memory = 2Gi
+    cpu = 500m
+}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := result.GetRawJsonResult()
+	assert2.Contains(t, output, `"memory": 2147483648.0, "cpu": 0.5`)
+	assert2.NoError(t, validate(output), output)
+}
+
+// TestDocGenerateOpenAPI checks that the OpenAPI document is valid and that
+// its references point to the schemas of the document.
+func TestDocGenerateOpenAPI(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(genDocs(t, "json_schema", OpenAPI), "main.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Loading the document resolves the references.
+	doc, err := openapi3.NewLoader().LoadFromData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// GenDoc doesn't read the name and the version of the package.
+	doc.Info.Title, doc.Info.Version = "json_schema", "0.1.0"
+	if err := doc.Validate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assert2.Equal(t, "3.0.3", doc.OpenAPI)
+	schemas := doc.Components.Schemas
+	assert2.Equal(t, []string{"Limits", "Route", "Server", "network.Backend", "network.Port"}, getSortedKeys(schemas))
+	server := schemas["Server"].Value
+	assert2.Equal(t, "#/components/schemas/network.Port", server.Properties["ports"].Value.Items.Ref)
+	assert2.Equal(t, "#/components/schemas/network.Backend", server.Properties["backend"].Value.AnyOf[0].Ref)
+	assert2.Equal(t, "#/components/schemas/network.Backend", server.Properties["fallback"].Ref)
+	assert2.Equal(t, "#/components/schemas/Route", schemas["Route"].Value.Properties["routes"].Value.Items.Ref)
 }
 
 // TestFilterSpecByIncludePaths covers the unit-level behaviour of

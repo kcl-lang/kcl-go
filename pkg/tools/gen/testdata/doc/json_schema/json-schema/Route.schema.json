@@ -1,0 +1,49 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+        "Route": {
+            "properties": {
+                "path": {
+                    "type": "string"
+                },
+                "routes": {
+                    "items": {
+                        "$ref": "#/definitions/Route"
+                    },
+                    "type": "array"
+                }
+            },
+            "required": [
+                "path"
+            ],
+            "type": "object",
+            "x-kcl-type": {
+                "type": "Route",
+                "import": {
+                    "alias": "main.k"
+                }
+            }
+        }
+    },
+    "properties": {
+        "path": {
+            "type": "string"
+        },
+        "routes": {
+            "items": {
+                "$ref": "#/definitions/Route"
+            },
+            "type": "array"
+        }
+    },
+    "required": [
+        "path"
+    ],
+    "type": "object",
+    "x-kcl-type": {
+        "type": "Route",
+        "import": {
+            "alias": "main.k"
+        }
+    }
+}

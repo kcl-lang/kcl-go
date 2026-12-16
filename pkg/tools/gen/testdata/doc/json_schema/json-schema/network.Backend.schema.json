@@ -1,0 +1,73 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+        "network.Port": {
+            "description": "Port is a network port.",
+            "properties": {
+                "port": {
+                    "default": 80,
+                    "format": "int64",
+                    "type": "integer"
+                },
+                "protocol": {
+                    "default": "TCP",
+                    "enum": [
+                        "TCP",
+                        "UDP"
+                    ],
+                    "type": "string",
+                    "x-kcl-union-types": [
+                        {
+                            "type": "string",
+                            "default": "\"TCP\"",
+                            "enum": [
+                                "\"TCP\""
+                            ],
+                            "readOnly": true
+                        },
+                        {
+                            "type": "string",
+                            "default": "\"UDP\"",
+                            "enum": [
+                                "\"UDP\""
+                            ],
+                            "readOnly": true
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "port",
+                "protocol"
+            ],
+            "type": "object",
+            "x-kcl-type": {
+                "type": "Port",
+                "import": {
+                    "package": "network",
+                    "alias": "network.k"
+                }
+            }
+        }
+    },
+    "description": "Backend is an upstream server.",
+    "properties": {
+        "host": {
+            "type": "string"
+        },
+        "port": {
+            "$ref": "#/definitions/network.Port"
+        }
+    },
+    "required": [
+        "host"
+    ],
+    "type": "object",
+    "x-kcl-type": {
+        "type": "Backend",
+        "import": {
+            "package": "network",
+            "alias": "network.k"
+        }
+    }
+}

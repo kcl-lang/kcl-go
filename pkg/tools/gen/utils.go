@@ -5,6 +5,7 @@ package gen
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +48,59 @@ func getSortedKeys[V any](m map[string]V) []string {
 // source code, e.g. `"use Server"`, `'1.0'`, `"""a\nb"""` or `r"\d+"`. Any
 // other expression, e.g. a variable name or a number, is returned unchanged.
 func kclStringValue(expr string) string {
+	if value, ok := unquoteKclLiteral(expr); ok {
+		return value
+	}
+	return expr
+}
+
+// kclUnits maps the unit suffixes of KCL numbers, e.g. 10Mi, to their values.
+var kclUnits = map[string]float64{
+	"n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15,
+	"Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50,
+}
+
+var kclUnitNumberRegexp = regexp.MustCompile(`^([0-9]+)([a-zA-Z]+)$`)
+
+// kclLiteralValue returns the JSON value of a KCL literal written as in the
+// source code: a string, a bool, a number with or without a unit, or a list
+// or dict that is also valid JSON, e.g. `["a", "b"]`. It returns false for
+// any other expression, e.g. a variable name, a schema instance or a string
+// interpolation, which have no value without running the code.
+func kclLiteralValue(expr string) (any, bool) {
+	switch expr {
+	case "True":
+		return true, true
+	case "False":
+		return false, true
+	}
+	if strings.Contains(expr, "${") {
+		return nil, false
+	}
+	if value, ok := unquoteKclLiteral(expr); ok {
+		return value, true
+	}
+	if m := kclUnitNumberRegexp.FindStringSubmatch(expr); m != nil {
+		number, err := strconv.ParseFloat(m[1], 64)
+		unit, ok := kclUnits[m[2]]
+		return number * unit, ok && err == nil
+	}
+	if !json.Valid([]byte(expr)) {
+		return nil, false
+	}
+	var value any
+	// Keep the numbers as they are written.
+	decoder := json.NewDecoder(strings.NewReader(expr))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil {
+		return nil, false
+	}
+	return value, true
+}
+
+// unquoteKclLiteral returns the value of a KCL string literal, or false if
+// expr is any other expression.
+func unquoteKclLiteral(expr string) (string, bool) {
 	s := expr
 	raw := strings.HasPrefix(s, "r") || strings.HasPrefix(s, "R")
 	if raw {
@@ -54,13 +108,10 @@ func kclStringValue(expr string) string {
 	}
 	for _, quote := range []string{`"""`, `'''`, `"`, `'`} {
 		if len(s) >= 2*len(quote) && strings.HasPrefix(s, quote) && strings.HasSuffix(s, quote) {
-			if value, ok := unquoteKclString(s[len(quote):], quote, raw); ok {
-				return value
-			}
-			return expr
+			return unquoteKclString(s[len(quote):], quote, raw)
 		}
 	}
-	return expr
+	return "", false
 }
 
 // unquoteKclString returns the value of a KCL string literal delimited by
