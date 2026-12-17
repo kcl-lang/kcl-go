@@ -20,15 +20,15 @@ schema Adc:
         Version of ADC Declaration schema this declaration uses
     id : str, optional
         Unique identifier for this declaration (max 255 printable chars with no spaces, quotation marks, angle brackets, nor backslashes)
-    target : As3OneOf4Items0Target, optional
+    target : As3OneOf0DeclarationTarget, optional
         Trusted target for config when configuring with BIG-IQ
     label : str, optional
         Optional friendly name for this object. Allows 0-64 chars, excluding a few likely to cause trouble with string searching, JS, TCL, or HTML
     remark : str, optional
         Arbitrary (brief) text pertaining to this object. Allows 0-64 chars, excluding only control characters, double-quote, and backslash.  This is permissive enough that you should worry about XSS attacks
-    constants : As3OneOf4Items0Constants, optional
+    constants : As3OneOf0DeclarationConstants, optional
         Declaration metadata and/or named values for (re-)use by declaration objects
-    Common : As3OneOf4Items0Common, optional
+    Common : As3OneOf0DeclarationCommon, optional
         Special tenant Common holds objects other tenants can share
     controls : Controls, optional
         Optional controls configuration
@@ -41,11 +41,11 @@ schema Adc:
     updateMode?: "complete" | "selective" = "selective"
     schemaVersion: str | "3.50.0"
     id?: str
-    target?: As3OneOf4Items0Target
+    target?: As3OneOf0DeclarationTarget
     label?: str
     remark?: str
-    constants?: As3OneOf4Items0Constants
-    Common?: As3OneOf4Items0Common
+    constants?: As3OneOf0DeclarationConstants
+    Common?: As3OneOf0DeclarationCommon
     controls?: Controls
     scratch?: str
     [...str]: Tenant
@@ -95,7 +95,7 @@ schema Application:
     enable?: bool = True
     constants?: Constants
     serviceMain?: any
-    [...str]: As3OneOf4Items0AdditionalPropertiesAdditionalPropertiesAdditionalProperties
+    [...str]: As3OneOf0DeclarationAdditionalPropertiesAdditionalPropertiesAdditionalProperties
 
     check:
         class == "Application"
@@ -137,7 +137,7 @@ schema ApplicationShared:
     schemaOverlay?: str
     constants?: Constants
     serviceMain?: any
-    [...str]: As3OneOf4Items0AdditionalPropertiesSharedAdditionalProperties
+    [...str]: As3OneOf0DeclarationCommonSharedAdditionalProperties
 
     check:
         class == "Application"
@@ -186,7 +186,7 @@ schema As3:
         Username of principal authorized to modify configuration of targetHost (may not include the character ':').  NOTE:  this is generally not required to configure 'localhost' because client authentication and authorization precede invocation of BIG-IP AS3.  It is also not required for any targetHost if you populate targetTokens
     targetPassphrase : str, optional
         Passphrase for targetUsername account.  This is generally not required to configure 'localhost' and is not required when you populate targetTokens
-    targetTokens : As3OneOf3Items0TargetTokens, optional
+    targetTokens : As3OneOf0TargetTokens, optional
         One or more HTTP headers (each a property, like 'X-F5-Auth-Token': 'ABC123') you want to send with queries to the targetHost management service as authentication/authorization tokens
     targetTimeout : int, optional, default is 150
         Maximum delay allowed while communicating with targetHost device (seconds, default 150)
@@ -194,7 +194,7 @@ schema As3:
         Maximum delay allowed while communicating with URL resources (seconds, default 5)
     declaration : Adc, optional
         A declarative configuration for an ADC such as F5 BIG-IP
-    patchBody : [As3PatchItem | As3PatchItem], optional
+    patchBody : [As3PatchItem], optional
         An array containing the patch operations to apply on the declaration
     """
 
@@ -213,11 +213,11 @@ schema As3:
     targetPort?: int = 0
     targetUsername?: str
     targetPassphrase?: str
-    targetTokens?: As3OneOf3Items0TargetTokens
+    targetTokens?: As3OneOf0TargetTokens
     targetTimeout?: int = 150
     resourceTimeout?: int = 5
     declaration?: Adc
-    patchBody?: [As3PatchItem | As3PatchItem]
+    patchBody?: [As3PatchItem]
 
     check:
         class == "AS3"
@@ -241,17 +241,6 @@ schema As3:
 schema As3OneOf0DeclarationAdditionalPropertiesAdditionalPropertiesAdditionalProperties:
     r"""
     As3OneOf0DeclarationAdditionalPropertiesAdditionalPropertiesAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf0DeclarationAdditionalPropertiesSharedAdditionalProperties:
-    r"""
-    As3OneOf0DeclarationAdditionalPropertiesSharedAdditionalProperties
 
     Attributes
     ----------
@@ -393,451 +382,6 @@ schema As3OneOf0TargetTokens:
     check:
         regex.match(key, r"^[^\x00-\x20:\x7f-\xff]{1,254}$")
 
-schema As3OneOf1AdditionalPropertiesAdditionalPropertiesAdditionalProperties:
-    r"""
-    As3OneOf1AdditionalPropertiesAdditionalPropertiesAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf1AdditionalPropertiesSharedAdditionalProperties:
-    r"""
-    As3OneOf1AdditionalPropertiesSharedAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf1AdditionalPropertiesVerifiers:
-    r"""
-    Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    """
-
-    [...str]: any
-
-schema As3OneOf1Common:
-    r"""
-    Special tenant Common holds objects other tenants can share
-
-    Attributes
-    ----------
-    class : "Tenant", optional, default is "Tenant"
-    label : str, optional
-        Optional friendly name for this object. Allows 0-64 chars, excluding a few likely to cause trouble with string searching, JS, TCL, or HTML
-    remark : str, optional
-        Arbitrary (brief) text pertaining to this object. Allows 0-64 chars, excluding only control characters, double-quote, and backslash.  This is permissive enough that you should worry about XSS attacks
-    verifiers : As3OneOf1CommonVerifiers, optional
-        Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    enable : True, optional, default is True
-        If declared, you must enable the Common tenant
-    Shared : ApplicationShared, optional
-        Special application Shared holds objects other applications can share
-    constants : Constants, optional
-        Named values for (re-)use by declaration objects
-    controls : Controls, optional
-        Optional controls configuration
-    optimisticLockKey : str, optional, default is ""
-        When you deploy a declaration with a non-empty 'key' value here, that activates an optimistic lock on changes to this Tenant.  If the key in your declaration does not match the key BIG-IP AS3 computes for the most-recent previous declaration, then BIG-IP AS3 will NOT update this Tenant and will return an error code.  To use optimistic locking, first retrieve a declaration using option 'showHash=true' to get the current per-Tenant keys.  Make any changes you desire, then deploy your updated declaration.  Deployment of each Tenant with a key will succeed only if that Tenant has not been modified since the time you retrieved the declaration.  (To overwrite all previous changes to a Tenant simply do NOT include any opportunistic-lock key for that Tenant when you deploy a declaration.  That is the default.)  Note that only keys computed by BIG-IP AS3 may be used here-- you cannot generate your own. If 'showHash=true' is used on a POST then the optimisticLockKey will be shown as a part of the output (This helps to avoid the need to do a GET request).
-    """
-
-    class?: "Tenant" = "Tenant"
-    label?: str
-    remark?: str
-    verifiers?: As3OneOf1CommonVerifiers
-    enable?: True = True
-    Shared?: ApplicationShared
-    constants?: Constants
-    controls?: Controls
-    optimisticLockKey?: str = ""
-
-    check:
-        class == "Tenant" if class
-        len(label) <= 64 if label
-        len(label) >= 0 if label
-        regex.match(label, r"^[^\x00-\x1f\x22#&*<>?\x5b-\x5d`\x7f]*$") if label
-        len(remark) <= 64 if remark
-        len(remark) >= 0 if remark
-        regex.match(remark, r"^[^\x00-\x1f\x22\x5c\x7f]*$") if remark
-        enable == True if enable
-        len(optimisticLockKey) <= 128 if optimisticLockKey
-
-schema As3OneOf1CommonSharedAdditionalProperties:
-    r"""
-    As3OneOf1CommonSharedAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf1CommonVerifiers:
-    r"""
-    Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    """
-
-    [...str]: any
-
-schema As3OneOf1Constants:
-    r"""
-    Declaration metadata and/or named values for (re-)use by declaration objects
-
-    Attributes
-    ----------
-    class : "Constants", optional, default is "Constants"
-    version : float | str, optional
-        Version number of declaration; update when you change contents but not ID (optional but recommended)
-    timestamp : str, optional
-        Date+time (this version of) declaration was created (optional but recommended)
-    """
-
-    class?: "Constants" = "Constants"
-    version?: float | str
-    timestamp?: str
-    [...str]: bool | int | float | str | [any] | any
-
-    check:
-        class == "Constants" if class
-        regex.match(timestamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$") if timestamp
-
-schema As3OneOf1Target:
-    r"""
-    Trusted target for config when configuring with BIG-IQ
-
-    Attributes
-    ----------
-    hostname : str, optional
-        Host name of managed device to be configured
-    address : str, optional
-        IP address of managed device to be configured
-    """
-
-    hostname?: str
-    address?: str
-
-schema As3OneOf2Items0Target:
-    r"""
-    Optional target device (only applies when configuring with certain hosts such as BIG-IQ)
-
-    Attributes
-    ----------
-    hostname : str, optional
-        Host name of managed device to be configured
-    address : str, optional
-        IP address of managed device to be configured
-    """
-
-    hostname?: str
-    address?: str
-
-schema As3OneOf3Items0DeclarationAdditionalPropertiesAdditionalPropertiesAdditionalProperties:
-    r"""
-    As3OneOf3Items0DeclarationAdditionalPropertiesAdditionalPropertiesAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf3Items0DeclarationAdditionalPropertiesSharedAdditionalProperties:
-    r"""
-    As3OneOf3Items0DeclarationAdditionalPropertiesSharedAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf3Items0DeclarationAdditionalPropertiesVerifiers:
-    r"""
-    Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    """
-
-    [...str]: any
-
-schema As3OneOf3Items0DeclarationCommon:
-    r"""
-    Special tenant Common holds objects other tenants can share
-
-    Attributes
-    ----------
-    class : "Tenant", optional, default is "Tenant"
-    label : str, optional
-        Optional friendly name for this object. Allows 0-64 chars, excluding a few likely to cause trouble with string searching, JS, TCL, or HTML
-    remark : str, optional
-        Arbitrary (brief) text pertaining to this object. Allows 0-64 chars, excluding only control characters, double-quote, and backslash.  This is permissive enough that you should worry about XSS attacks
-    verifiers : As3OneOf3Items0DeclarationCommonVerifiers, optional
-        Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    enable : True, optional, default is True
-        If declared, you must enable the Common tenant
-    Shared : ApplicationShared, optional
-        Special application Shared holds objects other applications can share
-    constants : Constants, optional
-        Named values for (re-)use by declaration objects
-    controls : Controls, optional
-        Optional controls configuration
-    optimisticLockKey : str, optional, default is ""
-        When you deploy a declaration with a non-empty 'key' value here, that activates an optimistic lock on changes to this Tenant.  If the key in your declaration does not match the key BIG-IP AS3 computes for the most-recent previous declaration, then BIG-IP AS3 will NOT update this Tenant and will return an error code.  To use optimistic locking, first retrieve a declaration using option 'showHash=true' to get the current per-Tenant keys.  Make any changes you desire, then deploy your updated declaration.  Deployment of each Tenant with a key will succeed only if that Tenant has not been modified since the time you retrieved the declaration.  (To overwrite all previous changes to a Tenant simply do NOT include any opportunistic-lock key for that Tenant when you deploy a declaration.  That is the default.)  Note that only keys computed by BIG-IP AS3 may be used here-- you cannot generate your own. If 'showHash=true' is used on a POST then the optimisticLockKey will be shown as a part of the output (This helps to avoid the need to do a GET request).
-    """
-
-    class?: "Tenant" = "Tenant"
-    label?: str
-    remark?: str
-    verifiers?: As3OneOf3Items0DeclarationCommonVerifiers
-    enable?: True = True
-    Shared?: ApplicationShared
-    constants?: Constants
-    controls?: Controls
-    optimisticLockKey?: str = ""
-
-    check:
-        class == "Tenant" if class
-        len(label) <= 64 if label
-        len(label) >= 0 if label
-        regex.match(label, r"^[^\x00-\x1f\x22#&*<>?\x5b-\x5d`\x7f]*$") if label
-        len(remark) <= 64 if remark
-        len(remark) >= 0 if remark
-        regex.match(remark, r"^[^\x00-\x1f\x22\x5c\x7f]*$") if remark
-        enable == True if enable
-        len(optimisticLockKey) <= 128 if optimisticLockKey
-
-schema As3OneOf3Items0DeclarationCommonSharedAdditionalProperties:
-    r"""
-    As3OneOf3Items0DeclarationCommonSharedAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf3Items0DeclarationCommonVerifiers:
-    r"""
-    Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    """
-
-    [...str]: any
-
-schema As3OneOf3Items0DeclarationConstants:
-    r"""
-    Declaration metadata and/or named values for (re-)use by declaration objects
-
-    Attributes
-    ----------
-    class : "Constants", optional, default is "Constants"
-    version : float | str, optional
-        Version number of declaration; update when you change contents but not ID (optional but recommended)
-    timestamp : str, optional
-        Date+time (this version of) declaration was created (optional but recommended)
-    """
-
-    class?: "Constants" = "Constants"
-    version?: float | str
-    timestamp?: str
-    [...str]: bool | int | float | str | [any] | any
-
-    check:
-        class == "Constants" if class
-        regex.match(timestamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$") if timestamp
-
-schema As3OneOf3Items0DeclarationTarget:
-    r"""
-    Trusted target for config when configuring with BIG-IQ
-
-    Attributes
-    ----------
-    hostname : str, optional
-        Host name of managed device to be configured
-    address : str, optional
-        IP address of managed device to be configured
-    """
-
-    hostname?: str
-    address?: str
-
-schema As3OneOf3Items0PatchBodyItems0Target:
-    r"""
-    Optional target device (only applies when configuring with certain hosts such as BIG-IQ)
-
-    Attributes
-    ----------
-    hostname : str, optional
-        Host name of managed device to be configured
-    address : str, optional
-        IP address of managed device to be configured
-    """
-
-    hostname?: str
-    address?: str
-
-schema As3OneOf3Items0PatchBodyItems1Target:
-    r"""
-    Optional target device (only applies when configuring with certain hosts such as BIG-IQ)
-
-    Attributes
-    ----------
-    hostname : str, optional
-        Host name of managed device to be configured
-    address : str, optional
-        IP address of managed device to be configured
-    """
-
-    hostname?: str
-    address?: str
-
-schema As3OneOf3Items0TargetTokens:
-    r"""
-    One or more HTTP headers (each a property, like 'X-F5-Auth-Token': 'ABC123') you want to send with queries to the targetHost management service as authentication/authorization tokens
-    """
-
-    [key: str]: str
-
-    check:
-        regex.match(key, r"^[^\x00-\x20:\x7f-\xff]{1,254}$")
-
-schema As3OneOf4Items0AdditionalPropertiesAdditionalPropertiesAdditionalProperties:
-    r"""
-    As3OneOf4Items0AdditionalPropertiesAdditionalPropertiesAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf4Items0AdditionalPropertiesSharedAdditionalProperties:
-    r"""
-    As3OneOf4Items0AdditionalPropertiesSharedAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf4Items0AdditionalPropertiesVerifiers:
-    r"""
-    Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    """
-
-    [...str]: any
-
-schema As3OneOf4Items0Common:
-    r"""
-    Special tenant Common holds objects other tenants can share
-
-    Attributes
-    ----------
-    class : "Tenant", optional, default is "Tenant"
-    label : str, optional
-        Optional friendly name for this object. Allows 0-64 chars, excluding a few likely to cause trouble with string searching, JS, TCL, or HTML
-    remark : str, optional
-        Arbitrary (brief) text pertaining to this object. Allows 0-64 chars, excluding only control characters, double-quote, and backslash.  This is permissive enough that you should worry about XSS attacks
-    verifiers : As3OneOf4Items0CommonVerifiers, optional
-        Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    enable : True, optional, default is True
-        If declared, you must enable the Common tenant
-    Shared : ApplicationShared, optional
-        Special application Shared holds objects other applications can share
-    constants : Constants, optional
-        Named values for (re-)use by declaration objects
-    controls : Controls, optional
-        Optional controls configuration
-    optimisticLockKey : str, optional, default is ""
-        When you deploy a declaration with a non-empty 'key' value here, that activates an optimistic lock on changes to this Tenant.  If the key in your declaration does not match the key BIG-IP AS3 computes for the most-recent previous declaration, then BIG-IP AS3 will NOT update this Tenant and will return an error code.  To use optimistic locking, first retrieve a declaration using option 'showHash=true' to get the current per-Tenant keys.  Make any changes you desire, then deploy your updated declaration.  Deployment of each Tenant with a key will succeed only if that Tenant has not been modified since the time you retrieved the declaration.  (To overwrite all previous changes to a Tenant simply do NOT include any opportunistic-lock key for that Tenant when you deploy a declaration.  That is the default.)  Note that only keys computed by BIG-IP AS3 may be used here-- you cannot generate your own. If 'showHash=true' is used on a POST then the optimisticLockKey will be shown as a part of the output (This helps to avoid the need to do a GET request).
-    """
-
-    class?: "Tenant" = "Tenant"
-    label?: str
-    remark?: str
-    verifiers?: As3OneOf4Items0CommonVerifiers
-    enable?: True = True
-    Shared?: ApplicationShared
-    constants?: Constants
-    controls?: Controls
-    optimisticLockKey?: str = ""
-
-    check:
-        class == "Tenant" if class
-        len(label) <= 64 if label
-        len(label) >= 0 if label
-        regex.match(label, r"^[^\x00-\x1f\x22#&*<>?\x5b-\x5d`\x7f]*$") if label
-        len(remark) <= 64 if remark
-        len(remark) >= 0 if remark
-        regex.match(remark, r"^[^\x00-\x1f\x22\x5c\x7f]*$") if remark
-        enable == True if enable
-        len(optimisticLockKey) <= 128 if optimisticLockKey
-
-schema As3OneOf4Items0CommonSharedAdditionalProperties:
-    r"""
-    As3OneOf4Items0CommonSharedAdditionalProperties
-
-    Attributes
-    ----------
-    class : "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile", optional
-    """
-
-    class?: "Service_HTTP" | "Service_HTTPS" | "Service_TCP" | "Service_UDP" | "Service_SCTP" | "Service_L4" | "Service_Generic" | "Service_Forwarding" | "Service_Address" | "WAF_Policy" | "Persist" | "Pool" | "Address_Discovery" | "TLS_Server" | "TLS_Client" | "FIX_Profile" | "RTSP_Profile" | "SIP_Profile" | "Statistics_Profile" | "TFTP_Profile" | "FTP_Profile" | "HTML_Rule" | "HTML_Profile" | "WebSocket_Profile" | "Multiplex_Profile" | "SOCKS_Profile" | "TCP_Profile" | "Classification_Profile" | "Radius_Profile" | "IP_Other_Profile" | "Rewrite_Profile" | "Stream_Profile" | "Access_Profile" | "Per_Request_Access_Policy" | "ICAP_Profile" | "Adapt_Profile" | "Cipher_Rule" | "Cipher_Group" | "iFile" | "Firewall_Address_List" | "Firewall_Port_List" | "Firewall_Rule_List" | "Firewall_Policy" | "NAT_Policy" | "NAT_Source_Translation" | "Protocol_Inspection_Profile" | "SSH_Proxy_Profile" | "Data_Group" | "DNS_Cache" | "DNS_Profile" | "DNS_TSIG_Key" | "DNS_Zone" | "DNS_Nameserver" | "DOS_Profile" | "GSLB_Domain" | "GSLB_iRule" | "GSLB_Monitor" | "GSLB_Pool" | "GSLB_Server" | "GSLB_Data_Center" | "GSLB_Prober_Pool" | "GSLB_Topology_Records" | "GSLB_Topology_Region" | "ALG_Log_Profile" | "Security_Log_Profile" | "Traffic_Log_Profile" | "Endpoint_Policy" | "Endpoint_Strategy" | "Bandwidth_Control_Policy" | "Idle_Timeout_Policy" | "Net_Address_List" | "Net_Port_List" | "Enforcement_Policy" | "Enforcement_Diameter_Endpoint_Profile" | "Enforcement_iRule" | "Enforcement_Radius_AAA_Profile" | "Enforcement_Profile" | "Enforcement_Subscriber_Management_Profile" | "Enforcement_Listener" | "Enforcement_Interception_Endpoint" | "Enforcement_Format_Script" | "Enforcement_Forwarding_Endpoint" | "Enforcement_Service_Chain_Endpoint" | "Analytics_Profile" | "Analytics_TCP_Profile" | "CA_Bundle" | "Certificate" | "Certificate_Validator_OCSP" | "DNS_Logging_Profile" | "HTTP_Acceleration_Profile" | "HTTP_Compress" | "HTTP_Profile" | "HTTP2_Profile" | "iRule" | "L4_Profile" | "Log_Destination" | "Log_Publisher" | "Monitor" | "SNAT_Pool" | "SNAT_Translation" | "UDP_Profile"
-
-schema As3OneOf4Items0CommonVerifiers:
-    r"""
-    Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
-    """
-
-    [...str]: any
-
-schema As3OneOf4Items0Constants:
-    r"""
-    Declaration metadata and/or named values for (re-)use by declaration objects
-
-    Attributes
-    ----------
-    class : "Constants", optional, default is "Constants"
-    version : float | str, optional
-        Version number of declaration; update when you change contents but not ID (optional but recommended)
-    timestamp : str, optional
-        Date+time (this version of) declaration was created (optional but recommended)
-    """
-
-    class?: "Constants" = "Constants"
-    version?: float | str
-    timestamp?: str
-    [...str]: bool | int | float | str | [any] | any
-
-    check:
-        class == "Constants" if class
-        regex.match(timestamp, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$") if timestamp
-
-schema As3OneOf4Items0Target:
-    r"""
-    Trusted target for config when configuring with BIG-IQ
-
-    Attributes
-    ----------
-    hostname : str, optional
-        Host name of managed device to be configured
-    address : str, optional
-        IP address of managed device to be configured
-    """
-
-    hostname?: str
-    address?: str
-
 schema As3PatchItem:
     r"""
     Defines a PATCH operation to perform
@@ -850,14 +394,14 @@ schema As3PatchItem:
         Declaration Object Path relative to URI on which the operation is to be performed
     value : str | float | bool | any | [any], optional
         Value to use for the operation
-    target : As3OneOf3Items0PatchBodyItems1Target, optional
+    target : As3OneOf0PatchBodyItems0Target, optional
         Optional target device (only applies when configuring with certain hosts such as BIG-IQ)
     """
 
     op: str
     path: str
     value?: str | float | bool | any | [any]
-    target?: As3OneOf3Items0PatchBodyItems1Target
+    target?: As3OneOf0PatchBodyItems0Target
 
 schema Constants:
     r"""
@@ -924,7 +468,7 @@ schema Tenant:
         Optional friendly name for this object. Allows 0-64 chars, excluding a few likely to cause trouble with string searching, JS, TCL, or HTML
     remark : str, optional
         Arbitrary (brief) text pertaining to this object. Allows 0-64 chars, excluding only control characters, double-quote, and backslash.  This is permissive enough that you should worry about XSS attacks
-    verifiers : As3OneOf4Items0AdditionalPropertiesVerifiers, optional
+    verifiers : As3OneOf0DeclarationAdditionalPropertiesVerifiers, optional
         Data (in 'key':'value' properties) used to verify automated tests.  Ordinary declarations do not need this
     enable : bool, optional, default is True
         Tenant handles traffic only when enabled (default)
@@ -943,7 +487,7 @@ schema Tenant:
     class: "Tenant" = "Tenant"
     label?: str
     remark?: str
-    verifiers?: As3OneOf4Items0AdditionalPropertiesVerifiers
+    verifiers?: As3OneOf0DeclarationAdditionalPropertiesVerifiers
     enable?: bool = True
     defaultRouteDomain?: int = 0
     Shared?: ApplicationShared

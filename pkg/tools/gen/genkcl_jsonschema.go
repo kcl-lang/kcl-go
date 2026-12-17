@@ -3,9 +3,10 @@ package gen
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"path/filepath"
-	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,7 +34,14 @@ type context struct {
 
 type convertContext struct {
 	context
-	rootSchema *jsonschema.Schema
+	// files finds the schemas that the `$ref` keywords point to.
+	files *jsonSchemaFiles
+	// refResults holds the conversion results of the KCL schemas that are
+	// generated for the targets of `$ref` keywords, which are converted once.
+	refResults map[*jsonschema.Schema]convertResult
+	// schemaNames maps the name of every KCL schema to the JSON Schema that
+	// it is generated for.
+	schemaNames map[string]*jsonschema.Schema
 	// pathObjects holds the schemas on the current conversion path. A
 	// schema that refers back to one of them is a recursive reference.
 	pathObjects []*pathObject
@@ -45,8 +53,11 @@ type pathObject struct {
 	// ref is the schema that the `$ref` keyword of schema resolves to, or
 	// nil when schema has no resolvable `$ref`.
 	ref *jsonschema.Schema
-	// name is the name of the KCL schema generated for schema.
+	// name is the name wanted for the KCL schema generated for schema.
 	name string
+	// schemaName is the name that the KCL schema got, see
+	// convertContext.schemaName. It is empty until the name is needed.
+	schemaName string
 	// result is the conversion result of schema. It is filled in while
 	// the keywords of schema are converted.
 	result *convertResult
@@ -82,7 +93,9 @@ func (k *kclGenerator) genSchemaFromJsonSchema(w io.Writer, filename string, src
 	}
 	// convert json schema to kcl schema
 	ctx := convertContext{
-		rootSchema: js,
+		files:       newJsonSchemaFiles(filename, js),
+		refResults:  make(map[*jsonschema.Schema]convertResult),
+		schemaNames: make(map[string]*jsonschema.Schema),
 		context: context{
 			resultMap: make(map[string]convertResult),
 			imports:   make(map[string]struct{}),
@@ -132,10 +145,7 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 	result := convertResult{IsSchema: false, Name: name}
 	// refSch is the schema that the `$ref` keyword of s resolves to, or nil
 	// when s has no `$ref` or it cannot be resolved.
-	var refSch *jsonschema.Schema
-	if ref, ok := s.Keywords["$ref"].(*jsonschema.Ref); ok {
-		refSch = ref.ResolveRef(ctx.rootSchema)
-	}
+	refSch := ctx.files.resolveRef(s)
 	// A schema that leads back to a KCL schema still being generated on
 	// the current path, e.g. the `children` items of a tree node that
 	// `$ref` the node definition, or a `"$ref": "#"` to the document root,
@@ -150,11 +160,22 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 		return result
 	}
 	// Other cycles, e.g. an array whose items are the array itself, cannot
-	// be expressed in KCL, so fall back to any.
-	if objectExists(ctx.pathObjects, s) {
+	// be expressed in KCL, so fall back to the declared type, [any] for an
+	// array, or to any.
+	if cyclic := cyclicSchema(ctx, s, refSch); cyclic != nil {
 		result.Type = typePrimitive(typAny)
+		if v, ok := cyclic.Keywords["type"].(*jsonschema.Type); ok {
+			result.Type = jsonTypesToKclTypes(v.Vals)
+		}
 		result.property.Name = convertPropertyName(result.Name, ctx.castingOption)
 		return result
+	}
+	// The KCL schema that other references to the same target have already
+	// been converted to is used again. Converting the target for each of them
+	// takes exponential time when the definitions refer to each other.
+	plainRef := refSch != nil && isPlainRef(s)
+	if converted, ok := ctx.refResults[refSch]; ok && plainRef {
+		return annotateRefResult(ctx, converted, s, name)
 	}
 	ctx.paths = append(ctx.paths, name)
 	// The KCL schema generated for s is named after its path, or after its
@@ -169,6 +190,22 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 		ctx.paths = ctx.paths[:len(ctx.paths)-1]
 		ctx.pathObjects = ctx.pathObjects[:len(ctx.pathObjects)-1]
 	}()
+
+	// The keywords of the schemas that s refers to are merged into a copy of
+	// s, because s is converted again if the schema around it is. A plain
+	// reference is converted without its annotations, which only apply to this
+	// reference, see annotateRefResult.
+	if plainRef {
+		s = &jsonschema.Schema{
+			Keywords:        map[string]jsonschema.Keyword{"$ref": s.Keywords["$ref"]},
+			OrderedKeywords: []string{"$ref"},
+		}
+	} else {
+		s = &jsonschema.Schema{
+			Keywords:        maps.Clone(s.Keywords),
+			OrderedKeywords: slices.Clone(s.OrderedKeywords),
+		}
+	}
 
 	isArray := false
 	isJsonNullType := false
@@ -339,6 +376,9 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 			for i := 0; i < len(schs); i++ {
 				sch := schs[i]
 				for _, key := range sch.OrderedKeywords {
+					if isDocumentKeyword(sch.Keywords[key]) {
+						continue
+					}
 					// If not existed in the current schema, inherit from the ref schema.
 					if _, ok := s.Keywords[key]; !ok {
 						s.OrderedKeywords = append(s.OrderedKeywords, key)
@@ -346,8 +386,8 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 					} else {
 						switch v := sch.Keywords[key].(type) {
 						case *jsonschema.Ref:
-							refSch := v.ResolveRef(ctx.rootSchema)
-							if isBooleanSchema(refSch) {
+							refSch := ctx.files.resolveRef(sch)
+							if isBooleanSchema(refSch) || slices.Contains(schs, refSch) {
 								continue
 							}
 							if refSch == nil || refSch.OrderedKeywords == nil {
@@ -356,7 +396,7 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 							}
 							schs = append(schs, refSch)
 						case *jsonschema.Properties:
-							props := *s.Keywords[key].(*jsonschema.Properties)
+							props := slices.Clone(*s.Keywords[key].(*jsonschema.Properties))
 							for _, p := range *v {
 								existing, found := props.Get(p.Key)
 								if !found {
@@ -387,8 +427,8 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 							items := *s.Keywords[key].(*jsonschema.Items)
 							items.Schemas = append(v.Schemas, items.Schemas...)
 							s.Keywords[key] = &items
-						case *jsonschema.Type:
-							// type already set; keep existing.
+						case *jsonschema.Type, *jsonschema.Title, *jsonschema.Description, *jsonschema.Comment:
+							// already set; keep existing.
 						default:
 							logger.GetLogger().Warningf("failed to merge ref: unsupported keyword %s in ref, path: %s", key, strings.Join(ctx.paths, "/"))
 						}
@@ -396,8 +436,7 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 				}
 			}
 			// We use the reference schema id as the generated schema name
-			lastSlashIndex := strings.LastIndex(v.Reference, "/")
-			obj.name = convertPropertyName(strings.Replace(v.Reference[lastSlashIndex+1:], ".json", "", -1), CamelCase)
+			obj.name = ctx.files.refName(obj.schema, v)
 			remaining := s.OrderedKeywords[i+1:]
 			sort.SliceStable(remaining, func(a, b int) bool {
 				return jsonschema.GetKeywordOrder(remaining[a]) < jsonschema.GetKeywordOrder(remaining[b])
@@ -587,6 +626,9 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 			for i := 0; i < len(schs); i++ {
 				sch := schs[i]
 				for _, key := range sch.OrderedKeywords {
+					if isDocumentKeyword(sch.Keywords[key]) {
+						continue
+					}
 					switch v := sch.Keywords[key].(type) {
 					case *jsonschema.Minimum:
 						validations = append(validations, &validation{
@@ -667,8 +709,8 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 							MaxLength: (*int)(v),
 						})
 					case *jsonschema.Ref:
-						refSch := v.ResolveRef(ctx.rootSchema)
-						if isBooleanSchema(refSch) {
+						refSch := ctx.files.resolveRef(sch)
+						if isBooleanSchema(refSch) || slices.Contains(schs, refSch) {
 							continue
 						}
 						if refSch == nil || refSch.OrderedKeywords == nil {
@@ -676,6 +718,12 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 							continue
 						}
 						schs = append(schs, refSch)
+					case *jsonschema.AllOf:
+						for _, member := range *v {
+							if !slices.Contains(schs, member) {
+								schs = append(schs, member)
+							}
+						}
 					default:
 						if _, ok := s.Keywords[key]; !ok {
 							s.OrderedKeywords = append(s.OrderedKeywords, key)
@@ -683,7 +731,7 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 						} else {
 							switch v := sch.Keywords[key].(type) {
 							case *jsonschema.Properties:
-								props := *s.Keywords[key].(*jsonschema.Properties)
+								props := slices.Clone(*s.Keywords[key].(*jsonschema.Properties))
 								for _, p := range *v {
 									existing, found := props.Get(p.Key)
 									if !found {
@@ -714,10 +762,11 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 								reqs := *s.Keywords[key].(*jsonschema.Required)
 								reqs = append(reqs, *v...)
 								s.Keywords[key] = &reqs
-							case *jsonschema.Type:
+							case *jsonschema.Type, *jsonschema.Title, *jsonschema.Description, *jsonschema.Comment:
 								// Multiple allOf members commonly all declare "type": "object".
 								// The type was already stored from the first member; keep it and
 								// do not warn — having duplicate type declarations is not an error.
+								// The same goes for the annotations.
 							default:
 								logger.GetLogger().Warningf("failed to merge allOf: unsupported keyword %s in allOf, path: %s", key, strings.Join(ctx.paths, "/"))
 							}
@@ -1070,7 +1119,7 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 	}
 
 	if result.IsSchema {
-		result.schema.Name = obj.name
+		result.schema.Name = ctx.schemaName(obj)
 		result.schema.Description = result.Description
 		typeList.Items = append(typeList.Items, typeCustom{Name: result.schema.Name})
 		if len(result.Properties) == 0 && !result.HasIndexSignature {
@@ -1100,6 +1149,36 @@ func convertSchemaFromJsonSchema(ctx *convertContext, s *jsonschema.Schema, name
 	}
 
 	result.property.Name = convertPropertyName(result.Name, ctx.castingOption)
+	result.property.Description = result.Description
+	if plainRef {
+		converted := result
+		result = annotateRefResult(ctx, result, obj.schema, name)
+		if result.IsSchema {
+			// The KCL schema is documented by its own description, or else by
+			// the description of the first reference to it.
+			if result.schema.Description == "" {
+				result.schema.Description = result.Description
+			}
+			converted.schema = result.schema
+			ctx.refResults[refSch] = converted
+		}
+	}
+	return result
+}
+
+// annotateRefResult returns the conversion result of s, a plain reference to a
+// schema that is converted to result, for the name of s. The description and
+// the default value next to the `$ref` take precedence over those of the target.
+func annotateRefResult(ctx *convertContext, result convertResult, s *jsonschema.Schema, name string) convertResult {
+	result.Name = name
+	if description, ok := s.Keywords["description"].(*jsonschema.Description); ok {
+		result.Description = string(*description)
+	}
+	if value, ok := s.Keywords["default"].(*jsonschema.Default); ok {
+		result.HasDefault = true
+		result.DefaultValue = value.Data
+	}
+	result.property.Name = convertPropertyName(name, ctx.castingOption)
 	result.property.Description = result.Description
 	return result
 }
@@ -1280,19 +1359,22 @@ func isBooleanSchema(s *jsonschema.Schema) bool {
 	return s != nil && s.SchemaType != jsonschema.SchemaTypeObject
 }
 
-// objectExists reports whether obj is already on the current path through a
-// cycle that does not pass through a KCL schema. A cycle that does is
-// stopped by recursiveSchemaName once it gets back to that KCL schema.
-func objectExists(objs []*pathObject, obj *jsonschema.Schema) bool {
-	for i := len(objs) - 1; i >= 0; i-- {
-		if reflect.DeepEqual(objs[i].schema, obj) {
-			return true
+// cyclicSchema returns the schema that a cycle leads back to, if converting s
+// would enter a schema that is already on the current path, either s itself or
+// refSch, the schema that its `$ref` resolves to, without passing through a KCL
+// schema. Otherwise it returns nil. A cycle that does pass through a KCL schema
+// is stopped by recursiveSchemaName once it gets back to that KCL schema.
+func cyclicSchema(ctx *convertContext, s, refSch *jsonschema.Schema) *jsonschema.Schema {
+	for i := len(ctx.pathObjects) - 1; i >= 0; i-- {
+		obj := ctx.pathObjects[i]
+		if target := obj.find(s, refSch); target != nil {
+			return target
 		}
-		if objs[i].result.IsSchema {
-			return false
+		if obj.result.IsSchema {
+			return nil
 		}
 	}
-	return false
+	return nil
 }
 
 // recursiveSchemaName reports whether converting s would enter a schema that
@@ -1300,22 +1382,23 @@ func objectExists(objs []*pathObject, obj *jsonschema.Schema) bool {
 // s itself or refSch, the schema that its `$ref` resolves to, and returns the
 // name of that KCL schema.
 func recursiveSchemaName(ctx *convertContext, s, refSch *jsonschema.Schema) (string, bool) {
-	targets := []*jsonschema.Schema{s}
-	if refSch != nil {
-		targets = append(targets, refSch)
-	}
 	for i := len(ctx.pathObjects) - 1; i >= 0; i-- {
 		obj := ctx.pathObjects[i]
-		if !obj.result.IsSchema {
-			continue
-		}
-		for _, target := range targets {
-			if obj.schema == target || obj.ref == target {
-				return obj.name, true
-			}
+		if obj.result.IsSchema && obj.find(s, refSch) != nil {
+			return ctx.schemaName(obj), true
 		}
 	}
 	return "", false
+}
+
+// find returns the first of the schemas that obj is converted from, or nil.
+func (obj *pathObject) find(schemas ...*jsonschema.Schema) *jsonschema.Schema {
+	for _, s := range schemas {
+		if s != nil && (obj.schema == s || obj.ref == s) {
+			return s
+		}
+	}
+	return nil
 }
 
 // schemaInstantiation is a default value rendered as a zero-value

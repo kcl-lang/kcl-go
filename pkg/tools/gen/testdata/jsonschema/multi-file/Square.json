@@ -1,0 +1,10 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "Square.json",
+	"type": "object",
+	"properties": {
+		"size": { "type": "number" }
+	},
+	"required": ["size"],
+	"allOf": [{ "$ref": "Shape.json" }]
+}

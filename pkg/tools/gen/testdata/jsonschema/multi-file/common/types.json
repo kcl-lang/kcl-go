@@ -1,0 +1,19 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$defs": {
+		"Person": {
+			"type": "object",
+			"properties": {
+				"email": { "$ref": "#/$defs/Email" },
+				"metadata": { "$ref": "#/$defs/Metadata" }
+			}
+		},
+		"Email": { "type": "string", "minLength": 3 },
+		"Metadata": {
+			"type": "object",
+			"properties": {
+				"team": { "type": "string" }
+			}
+		}
+	}
+}

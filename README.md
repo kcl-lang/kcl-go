@@ -374,6 +374,69 @@ The comment of a oneof describes its attribute and is the docstring of the schem
 
 As with protoc, the path of an import is relative to an import root. The file is looked up in the directory of the importing file and then in each of its parent directories, so both `import "meta.proto"` next to the file and `import "demo/common/v1/meta.proto"` from the root of the source tree, `proto/` here, are found. An imported file that isn't found is skipped with a warning, and the conversion fails only if a field uses one of its types. The KCL names of the converted declarations must be unique, so two messages named `ObjectMeta` in different packages can't both be used. The files of the protobuf well-known types, such as `google/protobuf/timestamp.proto`, aren't read: `Timestamp`, `Duration`, `Struct`, the wrappers and the other well-known types are converted to the KCL types of their JSON forms.
 
+## Generate KCL Schemas from JSON Schema Files
+
+`gen.GenKcl` converts a JSON Schema to KCL schemas, like `kcl import -m jsonschema`. The schemas that a `$ref` points to are converted too, also when they are in other files, so the generated KCL file stands on its own. Tools such as TypeSpec write one file per type:
+
+```go
+package main
+
+import (
+	"os"
+
+	"kcl-lang.io/kcl-go/pkg/tools/gen"
+)
+
+func main() {
+	err := gen.GenKcl(os.Stdout, "schemas/Shape.json", nil, &gen.GenKclOptions{Mode: gen.ModeJsonSchema})
+	if err != nil {
+		panic(err)
+	}
+}
+```
+
+For these files:
+
+```json
+// schemas/Shape.json
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "kind": {"$ref": "ShapeKind.json"},
+        "center": {"$ref": "common/types.json#/$defs/Point"}
+    },
+    "required": ["kind"]
+}
+
+// schemas/ShapeKind.json
+{"type": "string", "enum": ["circle", "square"]}
+
+// schemas/common/types.json
+{
+    "$defs": {
+        "Point": {
+            "type": "object",
+            "properties": {"x": {"type": "number"}, "y": {"type": "number"}}
+        }
+    }
+}
+```
+
+Output, without the header and the docstrings:
+
+```python
+schema Shape:
+    kind: "circle" | "square"
+    center?: Point
+
+schema Point:
+    x?: float
+    y?: float
+```
+
+The path in a `$ref` is relative to the file that contains it. Only files in the directory of the converted file and in its subdirectories are read. A `$ref` to a file outside of it, or to a file that is missing or isn't a valid JSON Schema, is converted to `any` with a warning. A KCL schema is named after the last part of the reference, `Point` here. If two schemas have the same name, the definitions of the converted file keep theirs and a number is added to the other one, e.g. `Point2`.
+
 ## Generate KCL Schemas from Terraform Provider Schemas
 
 `gen.GenKcl` converts the resources of a Terraform provider schema, the output of `terraform providers schema -json`, to KCL schemas, like `kcl import -m terraformschema`. Nested blocks and the nested attributes of providers built on the plugin framework are converted to schemas too:
