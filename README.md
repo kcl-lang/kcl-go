@@ -283,6 +283,62 @@ schema Server:
 
 With `IgnoreDeprecated: true`, the `port` row is left out. Deprecated schemas get a `**Deprecated** since version ...: ...` line under their heading, and `IgnoreDeprecated` leaves them out too, unless an attribute that isn't deprecated uses them. The OpenAPI and JSON Schema documents set `deprecated: true` on the deprecated schemas and attributes, except on attributes whose type is a schema, which are written as a bare `$ref`.
 
+### JSON Schema and OpenAPI Documents
+
+With `Format: string(gen.JsonSchema)`, like `kcl doc generate --format json-schema`, each schema is written to a `<schema>.schema.json` file of its own. The file is a JSON Schema (draft-07) document that holds the definitions of the schemas it refers to, so other tools can use it on its own, e.g. to validate data or to generate a form. With `Format: string(gen.OpenAPI)`, all the schemas are written to one OpenAPI 3.0 document. For this package:
+
+```python
+schema Server:
+    name: str
+    ports: [Port]
+    debug?: bool = False
+
+schema Port:
+    port: int = 80
+    protocol: "TCP" | "UDP" = "TCP"
+```
+
+`Server.schema.json` is, without the `x-kcl-*` extensions:
+
+```json
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+        "name": {"type": "string"},
+        "ports": {"type": "array", "items": {"$ref": "#/definitions/Port"}},
+        "debug": {"type": "boolean", "default": false}
+    },
+    "required": ["name", "ports"],
+    "definitions": {
+        "Port": {
+            "type": "object",
+            "properties": {
+                "port": {"type": "integer", "format": "int64", "default": 80},
+                "protocol": {"type": "string", "enum": ["TCP", "UDP"], "default": "TCP"}
+            },
+            "required": ["port", "protocol"]
+        }
+    }
+}
+```
+
++ A union of literals is an `enum`, any other union is an `anyOf` of its member types, and `any` and function types have no `type`.
++ `required` lists the attributes that aren't optional (`?`), including those with a default value.
++ A default value is kept if it's a literal: a string, a number, a bool, or a list or dict written like in JSON. Any other default, e.g. `name`, `"${name}-svc"` or `Port {}`, is left out.
++ Schemas of other KCL modules aren't part of the documents. An attribute that uses one is an object with any attributes.
++ `check` blocks aren't converted.
+
+`gen.SwaggerV2ToJsonSchema` returns the JSON Schema document of a single schema:
+
+```go
+spec, err := gen.ExportSwaggerV2Spec("path/to/pkg")
+if err != nil {
+	panic(err)
+}
+schema, err := gen.SwaggerV2ToJsonSchema(spec, "Server")
+```
+
 ## Generate KCL Schemas from Protobuf Files
 
 `gen.GenKcl` converts the messages and enums of a `.proto` file to KCL schemas, like `kcl import`. The messages and enums of the imported files are converted too when a field uses them, so the generated KCL file stands on its own:

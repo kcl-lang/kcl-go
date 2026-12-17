@@ -1,0 +1,27 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": {
+        "format": "int64",
+        "type": "integer"
+    },
+    "properties": {
+        "cpu": {
+            "format": "int64",
+            "type": "integer"
+        }
+    },
+    "required": [
+        "cpu"
+    ],
+    "type": "object",
+    "x-kcl-dict-key-type": {
+        "type": "string"
+    },
+    "x-kcl-is-index-signature": true,
+    "x-kcl-type": {
+        "type": "Limits",
+        "import": {
+            "alias": "main.k"
+        }
+    }
+}

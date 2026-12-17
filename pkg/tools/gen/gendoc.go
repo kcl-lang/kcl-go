@@ -361,6 +361,7 @@ func (g *GenContext) renderPackage(spec *SwaggerV2Spec, parentDir string) error 
 		// Emit one <Schema>.schema.json per top-level schema. We deliberately
 		// skip the OpenAPI 3.0 envelope (paths/components) and write raw JSON
 		// Schema documents so the output is consumable by JsonSchema tooling.
+		// Each document holds the definitions of the schemas it refers to.
 		// Schemas are walked in stable (sorted) order to keep the file set
 		// reproducible across runs.
 		names := make([]string, 0, len(spec.Definitions))
@@ -369,9 +370,11 @@ func (g *GenContext) renderPackage(spec *SwaggerV2Spec, parentDir string) error 
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			schema := spec.Definitions[name]
-			ref := ExportOpenAPITypeToSchema(schema)
-			data, err := ref.MarshalJSON()
+			schema, err := SwaggerV2ToJsonSchema(spec, name)
+			if err != nil {
+				return err
+			}
+			data, err := schema.MarshalJSON()
 			if err != nil {
 				return fmt.Errorf("failed to marshal JSON Schema for %s: %s", name, err)
 			}

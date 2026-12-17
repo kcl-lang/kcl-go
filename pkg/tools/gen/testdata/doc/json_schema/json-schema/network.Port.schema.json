@@ -1,0 +1,49 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Port is a network port.",
+    "properties": {
+        "port": {
+            "default": 80,
+            "format": "int64",
+            "type": "integer"
+        },
+        "protocol": {
+            "default": "TCP",
+            "enum": [
+                "TCP",
+                "UDP"
+            ],
+            "type": "string",
+            "x-kcl-union-types": [
+                {
+                    "type": "string",
+                    "default": "\"TCP\"",
+                    "enum": [
+                        "\"TCP\""
+                    ],
+                    "readOnly": true
+                },
+                {
+                    "type": "string",
+                    "default": "\"UDP\"",
+                    "enum": [
+                        "\"UDP\""
+                    ],
+                    "readOnly": true
+                }
+            ]
+        }
+    },
+    "required": [
+        "port",
+        "protocol"
+    ],
+    "type": "object",
+    "x-kcl-type": {
+        "type": "Port",
+        "import": {
+            "package": "network",
+            "alias": "network.k"
+        }
+    }
+}

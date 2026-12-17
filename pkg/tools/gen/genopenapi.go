@@ -26,6 +26,7 @@ const (
 	ExtensionKclUnionTypes       = "x-kcl-union-types"
 	ExtensionKclDictKeyType      = "x-kcl-dict-key-type"
 	ExtensionKclIsIndexSignature = "x-kcl-is-index-signature"
+	ExtensionKclExamples         = "x-kcl-examples"
 )
 
 // An additional field 'Name' is added to the original 'KclType'.
@@ -115,43 +116,105 @@ func ExportOpenAPIV3Spec(pkgPath string) (*openapi3.T, error) {
 }
 
 // ExportOpenAPITypeToSchema exports open api v3 schema ref from the kcl type.
+// References to other schemas point to the components of the document.
 func ExportOpenAPITypeToSchema(ty *KclOpenAPIType) *openapi3.SchemaRef {
-	types := openapi3.Types([]string{string(ty.Type)})
-	s := &openapi3.SchemaRef{
-		Value: &openapi3.Schema{
-			Type:        &types,
-			Format:      string(ty.Format),
-			Default:     ty.Default,
-			Enum:        ty.GetAnyEnum(),
-			ReadOnly:    ty.ReadOnly,
-			Deprecated:  ty.IsDeprecated(),
-			Description: ty.Description,
-			Properties:  make(openapi3.Schemas),
-			Required:    ty.Required,
-			Extensions:  ty.GetExtensionsMapping(),
-		},
-		Ref: ty.Ref,
+	e := schemaExporter{refPrefix: oaiV3Ref}
+	return e.export(ty)
+}
+
+// schemaExporter converts kcl types to the schemas of an OpenAPI v3 or a JSON
+// Schema document.
+type schemaExporter struct {
+	// refPrefix is the location of the definitions in the document.
+	refPrefix string
+	// definitions holds the schemas that the document can refer to. Any other
+	// schema, e.g. one of an external package, is exported as an object
+	// instead of a reference that can't be resolved. If definitions is nil,
+	// all the references are kept.
+	definitions map[string]*KclOpenAPIType
+}
+
+func (e *schemaExporter) export(ty *KclOpenAPIType) *openapi3.SchemaRef {
+	s := &openapi3.Schema{
+		Type:        ty.jsonTypes(),
+		Format:      string(ty.Format),
+		Enum:        ty.GetAnyEnum(),
+		ReadOnly:    ty.ReadOnly,
+		Deprecated:  ty.IsDeprecated(),
+		Description: ty.Description,
+		Properties:  make(openapi3.Schemas),
+		Required:    ty.Required,
+		Extensions:  ty.GetExtensionsMapping(),
+	}
+	if value, ok := kclLiteralValue(ty.Default); ok {
+		s.Default = value
 	}
 	for i, t := range ty.Properties {
-		s.Value.Properties[i] = ExportOpenAPITypeToSchema(t)
+		s.Properties[i] = e.export(t)
 	}
 	if ty.Items != nil {
-		s.Value.Items = ExportOpenAPITypeToSchema(ty.Items)
+		s.Items = e.export(ty.Items)
 	}
 	if ty.AdditionalProperties != nil {
-		s.Value.AdditionalProperties = openapi3.AdditionalProperties{
-			Schema: ExportOpenAPITypeToSchema(ty.AdditionalProperties),
+		s.AdditionalProperties = openapi3.AdditionalProperties{
+			Schema: e.export(ty.AdditionalProperties),
 		}
 	}
-	if ty.Examples != nil && len(ty.Examples) > 0 {
-		s.Value.Example = ty.Examples
+	if ty.KclExtensions != nil {
+		e.exportUnion(s, ty.XKclUnionTypes)
+	}
+	if len(ty.Examples) > 0 {
+		// The examples are KCL code, not instances of the schema, so they
+		// can't be the standard example of the schema.
+		s.Extensions[ExtensionKclExamples] = ty.Examples
 	}
 	if len(ty.ExternalDocs) > 0 {
-		s.Value.ExternalDocs = &openapi3.ExternalDocs{
+		s.ExternalDocs = &openapi3.ExternalDocs{
 			Description: ty.ExternalDocs,
 		}
 	}
-	return s
+	ref := &openapi3.SchemaRef{Value: s}
+	if ty.Ref != "" {
+		id := Ref2SchemaId(ty.Ref)
+		if _, ok := e.definitions[id]; ok || e.definitions == nil {
+			ref.Ref = e.refPrefix + id
+		}
+	}
+	return ref
+}
+
+// exportUnion adds the member types of a union type to its schema s. The
+// literals of the same type are combined into one enum, so that a union of
+// them, e.g. "TCP" | "UDP", is exported as a plain enum.
+func (e *schemaExporter) exportUnion(s *openapi3.Schema, members []*KclOpenAPIType) {
+	var anyOf openapi3.SchemaRefs
+	enums := make(map[string]*openapi3.Schema)
+	for _, member := range members {
+		schema := e.export(member)
+		if len(schema.Value.Enum) == 0 {
+			anyOf = append(anyOf, schema)
+			continue
+		}
+		// The member can be a union of literals itself, e.g. a type alias, so
+		// take the type and format from its schema.
+		key := strings.Join(schema.Value.Type.Slice(), ",") + "/" + schema.Value.Format
+		if enum, ok := enums[key]; ok {
+			enum.Enum = append(enum.Enum, schema.Value.Enum...)
+			continue
+		}
+		enums[key] = &openapi3.Schema{
+			Type:   schema.Value.Type,
+			Format: schema.Value.Format,
+			Enum:   schema.Value.Enum,
+		}
+		anyOf = append(anyOf, &openapi3.SchemaRef{Value: enums[key]})
+	}
+	if len(anyOf) == 1 && len(enums) == 1 {
+		enum := anyOf[0].Value
+		s.Type, s.Format, s.Enum = enum.Type, enum.Format, enum.Enum
+		return
+	}
+	s.AnyOf = anyOf
 }
 
 // ExportSwaggerV2Spec extracts the swagger v2 representation of a
@@ -364,7 +427,7 @@ func collectSchemaRefs(schema *KclOpenAPIType) []string {
 // SwaggerV2ToOpenAPIV3Spec converts swagger v2 spec to open api v3 spec.
 func SwaggerV2ToOpenAPIV3Spec(s *SwaggerV2Spec) *openapi3.T {
 	t := &openapi3.T{
-		OpenAPI: "3.0",
+		OpenAPI: oaiV3Version,
 		Info: &openapi3.Info{
 			Title:       s.Info.Title,
 			Description: s.Info.Description,
@@ -375,10 +438,41 @@ func SwaggerV2ToOpenAPIV3Spec(s *SwaggerV2Spec) *openapi3.T {
 			Schemas: make(openapi3.Schemas),
 		},
 	}
+	e := schemaExporter{refPrefix: oaiV3Ref, definitions: s.Definitions}
 	for i, d := range s.Definitions {
-		t.Components.Schemas[i] = ExportOpenAPITypeToSchema(d)
+		t.Components.Schemas[i] = e.export(d)
 	}
 	return t
+}
+
+// SwaggerV2ToJsonSchema converts the schema with the given ID, e.g.
+// "api.v1.App", in the swagger v2 spec to a JSON Schema (draft-07) document.
+// The document also holds the definitions of the schemas that the schema
+// refers to, directly or through other schemas, so it can be used on its own.
+func SwaggerV2ToJsonSchema(s *SwaggerV2Spec, id string) (*openapi3.Schema, error) {
+	root, ok := s.Definitions[id]
+	if !ok {
+		return nil, fmt.Errorf("schema %s not found in the spec", id)
+	}
+	e := schemaExporter{refPrefix: oaiV2Ref, definitions: s.Definitions}
+	schema := e.export(root).Value
+	schema.SchemaDialect = jsonSchemaDraft7
+	// The root schema is only in the definitions if it's recursive.
+	referenced := make(map[string]bool)
+	for _, ref := range collectSchemaRefs(root) {
+		if _, ok := s.Definitions[ref]; ok {
+			referenced[ref] = true
+		}
+	}
+	keepReferencedSchemas(s.Definitions, referenced)
+	if len(referenced) > 0 {
+		definitions := make(openapi3.Schemas, len(referenced))
+		for ref := range referenced {
+			definitions[ref] = e.export(s.Definitions[ref])
+		}
+		schema.Extensions["definitions"] = definitions
+	}
+	return schema, nil
 }
 
 // ExportSwaggerV2SpecString exports swagger v2 spec of a kcl package
@@ -469,7 +563,15 @@ const (
 	Bool    SwaggerTypeName = "bool"
 )
 
-const oaiV2Ref = "#/definitions/"
+const (
+	// oaiV2Ref and oaiV3Ref are the locations of the schemas in a Swagger v2.0
+	// and an OpenAPI v3.0 document. A JSON Schema document uses the former.
+	oaiV2Ref = "#/definitions/"
+	oaiV3Ref = "#/components/schemas/"
+
+	oaiV3Version     = "3.0.3"
+	jsonSchemaDraft7 = "http://json-schema.org/draft-07/schema#"
+)
 
 // TypeFormat defines possible values of "format" field in Swagger v2.0 spec
 type TypeFormat string
@@ -700,12 +802,46 @@ func (tpe *KclOpenAPIType) GetExtensionsMapping() map[string]any {
 	return m
 }
 
+// GetAnyEnum returns the JSON values of the enum, e.g. the string TCP for the
+// KCL literal "TCP". It returns nil if the enum is empty or if one of the
+// literals has no JSON value.
 func (tpe *KclOpenAPIType) GetAnyEnum() []any {
-	e := make([]any, 0)
+	var e []any
 	for _, v := range tpe.Enum {
-		e = append(e, v)
+		var value any
+		var ok bool
+		if tpe.Type == String {
+			// The text of a string literal type isn't interpolated.
+			value, ok = unquoteKclLiteral(v)
+		} else {
+			value, ok = kclLiteralValue(v)
+		}
+		if !ok {
+			return nil
+		}
+		e = append(e, value)
 	}
 	return e
+}
+
+// jsonTypes returns the JSON Schema types of the values of the KCL type, or
+// nil if the type itself doesn't limit them: any accepts every value, the
+// values of a union type are limited by its member types, and a function has
+// no JSON value.
+func (tpe *KclOpenAPIType) jsonTypes() *openapi3.Types {
+	switch {
+	case tpe.Ref != "":
+		return &openapi3.Types{openapi3.TypeObject}
+	case tpe.Type == Bool:
+		return &openapi3.Types{openapi3.TypeBoolean}
+	case tpe.Format == NumberMultiplier:
+		// The value of e.g. 100m is 0.1.
+		return &openapi3.Types{openapi3.TypeNumber}
+	case tpe.isAnyType(), tpe.KclExtensions != nil && len(tpe.XKclUnionTypes) > 0:
+		return nil
+	default:
+		return &openapi3.Types{string(tpe.Type)}
+	}
 }
 
 func GetPkgDir(base string, pkgName string) string {
