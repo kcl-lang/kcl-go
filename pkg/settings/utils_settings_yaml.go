@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -108,17 +109,52 @@ func getMappingValueNode(node *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
+// mappingEntries returns the keys of a YAML mapping in their order and the
+// value of each key. The keys of merged mappings (`<<: *base`) are added where
+// the merge is written, and the keys of the mapping itself override them.
+func mappingEntries(node *yaml.Node) (keys []string, values map[string]*yaml.Node) {
+	values = make(map[string]*yaml.Node)
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if key := node.Content[i]; key.ShortTag() != "!!merge" {
+			values[key.Value] = node.Content[i+1]
+		}
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if key := node.Content[i]; key.ShortTag() != "!!merge" {
+			keys = append(keys, key.Value)
+			continue
+		}
+		merged := []*yaml.Node{node.Content[i+1]}
+		if merged[0].Kind == yaml.SequenceNode {
+			merged = merged[0].Content
+		}
+		for _, m := range merged {
+			if m.Kind == yaml.AliasNode {
+				m = m.Alias
+			}
+			mergedKeys, mergedValues := mappingEntries(m)
+			for _, key := range mergedKeys {
+				if _, ok := values[key]; !ok {
+					keys = append(keys, key)
+					values[key] = mergedValues[key]
+				}
+			}
+		}
+	}
+	return keys, values
+}
+
 // nodeToOrderedJSON converts any YAML node to JSON while preserving order
 func nodeToOrderedJSON(node *yaml.Node) (string, error) {
 	switch node.Kind {
-	case yaml.MappingNode:
-		var pairs []string
-		for i := 0; i < len(node.Content); i += 2 {
-			keyNode := node.Content[i]
-			valueNode := node.Content[i+1]
+	case yaml.AliasNode:
+		return nodeToOrderedJSON(node.Alias)
 
-			key := keyNode.Value
-			valueJSON, err := nodeToOrderedJSON(valueNode)
+	case yaml.MappingNode:
+		keys, values := mappingEntries(node)
+		var pairs []string
+		for _, key := range keys {
+			valueJSON, err := nodeToOrderedJSON(values[key])
 			if err != nil {
 				continue
 			}
@@ -300,6 +336,17 @@ func (settings *SettingsFile) To_ExecProgramArgs() *gpyrpc.ExecProgramArgs {
 				val = string(s)
 			} else {
 				val = fmt.Sprint(v)
+			}
+		case nil:
+			val = "null"
+		case time.Time:
+			// KCL has no date type, so keep the date as it is written.
+			val = fmt.Sprint(v)
+			if node := t.originalValueNode; node != nil {
+				if node.Kind == yaml.AliasNode {
+					node = node.Alias
+				}
+				val = node.Value
 			}
 		default:
 			val = fmt.Sprint(v)
