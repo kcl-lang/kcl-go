@@ -11,8 +11,6 @@ import (
 	"sort"
 	"strings"
 	"text/template"
-
-	"github.com/yuin/goldmark"
 )
 
 //go:embed templates/doc/schemaDoc.gotmpl
@@ -325,23 +323,26 @@ func (g *GenContext) renderPackage(spec *SwaggerV2Spec, parentDir string) error 
 		}
 	case string(Html):
 		var mdBuf bytes.Buffer
+		// Always escape HTML in descriptions so tags such as <host> are
+		// shown as text and a script in a description cannot run. The
+		// --escape-html flag still controls Markdown output only.
 		err := g.Template.ExecuteTemplate(&mdBuf, "packageDoc", struct {
 			EscapeHtml bool
 			Data       *KclPackage
 		}{
-			EscapeHtml: g.EscapeHtml,
+			EscapeHtml: true,
 			Data:       pkg,
 		})
 		if err != nil {
 			return fmt.Errorf("failed to render package %s with template, err: %s", pkg.Name, err)
 		}
-		var htmlBuf bytes.Buffer
-		if err := goldmark.Convert(mdBuf.Bytes(), &htmlBuf); err != nil {
-			panic(err)
+		htmlBody, err := convertMarkdownDocToHTML(mdBuf.Bytes())
+		if err != nil {
+			return fmt.Errorf("failed to convert package %s to HTML: %s", pkg.Name, err)
 		}
 		docFileName := fmt.Sprintf("%s.%s", pkgName, g.Format)
 		// write content to file
-		err = os.WriteFile(filepath.Join(parentDir, docFileName), htmlBuf.Bytes(), 0644)
+		err = os.WriteFile(filepath.Join(parentDir, docFileName), wrapHTMLDocument(pkgName, htmlBody), 0644)
 		if err != nil {
 			return fmt.Errorf("failed to write file %s in %s: %v", docFileName, parentDir, err)
 		}

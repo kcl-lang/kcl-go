@@ -23,7 +23,7 @@
 ```{{end}}
 {{end}}{{if ne (len $Data.ReferencedBy) 0}}#### Referenced By
 {{range $index, $schema := $Data.ReferencedBy}}
-- {{$schema}}
+- {{if $EscapeHtml}}{{escapeHtml $schema $EscapeHtml}}{{else}}{{$schema}}{{end}}
 {{end}}
 {{end}}
 {{end -}}
