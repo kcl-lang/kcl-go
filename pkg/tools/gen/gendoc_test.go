@@ -715,6 +715,97 @@ func readLines(path string) ([]string, error) {
 	return lines, scanner.Err()
 }
 
+// TestDocGenerateHTML is a regression test for kcl-lang/kcl-go#655.
+// --format html writes a page that can be opened in a browser: a title, a
+// character set, attribute tables, heading ids that the index and type links
+// point to, rendered Markdown in descriptions, and HTML in descriptions shown
+// as text. Pipes in types stay in the type cell.
+func TestDocGenerateHTML(t *testing.T) {
+	packageDir := filepath.Join("testdata", "doc", "html_doc")
+	for _, escapeHtml := range []bool{false, true} {
+		t.Run(fmt.Sprintf("escapeHtml=%v", escapeHtml), func(t *testing.T) {
+			gotDir := t.TempDir()
+			genOpts := GenOpts{
+				Path:       packageDir,
+				Format:     string(Html),
+				Target:     gotDir,
+				EscapeHtml: escapeHtml,
+			}
+			genContext, err := genOpts.ValidateComplete()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := genContext.GenDoc(); err != nil {
+				t.Fatalf("generate failed: %s", err)
+			}
+			body, err := os.ReadFile(filepath.Join(gotDir, "docs", "main.html"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			html := string(body)
+			assert2.Contains(t, html, "<!DOCTYPE html>")
+			assert2.Contains(t, html, `<meta charset="utf-8">`)
+			assert2.Contains(t, html, "<title>main</title>")
+			assert2.Contains(t, html, "<style>")
+			assert2.Contains(t, html, "<table>")
+			assert2.Contains(t, html, "<th>name</th>")
+			assert2.Contains(t, html, `<h3 id="server">Server</h3>`)
+			assert2.Contains(t, html, `<h3 id="port">Port</h3>`)
+			assert2.Contains(t, html, `<h3 id="my_schema">My_Schema</h3>`)
+			assert2.Contains(t, html, `href="#server"`)
+			assert2.Contains(t, html, `href="#port"`)
+			assert2.Contains(t, html, `href="#my_schema"`)
+			assert2.Contains(t, html, "Server listens on &lt;host&gt;:&lt;port&gt;.")
+			assert2.Contains(t, html, "<strong>notes</strong>")
+			assert2.Contains(t, html, "文档")
+			assert2.Contains(t, html, "&lt;script&gt;alert(1)&lt;/script&gt;")
+			assert2.NotContains(t, html, "<script>")
+			assert2.Contains(t, html, "The host of the server.<br />")
+			assert2.Contains(t, html, "Use &lt;host&gt; as the placeholder.")
+			assert2.Contains(t, html, `<a href="#port">Port</a> | int`)
+			assert2.Contains(t, html, "The port of the server.")
+			assert2.Contains(t, html, ">80</td>")
+			assert2.NotContains(t, html, "| name | type | description | default value |")
+		})
+	}
+}
+
+// TestDocGenerateMarkdownEscapesTypePipes checks that a union type such as
+// "Port | int" stays in the type cell with or without --escape-html.
+func TestDocGenerateMarkdownEscapesTypePipes(t *testing.T) {
+	packageDir := filepath.Join("testdata", "doc", "html_doc")
+	for _, escapeHtml := range []bool{false, true} {
+		t.Run(fmt.Sprintf("escapeHtml=%v", escapeHtml), func(t *testing.T) {
+			gotDir := t.TempDir()
+			genOpts := GenOpts{
+				Path:       packageDir,
+				Format:     string(Markdown),
+				Target:     gotDir,
+				EscapeHtml: escapeHtml,
+			}
+			genContext, err := genOpts.ValidateComplete()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := genContext.GenDoc(); err != nil {
+				t.Fatalf("generate failed: %s", err)
+			}
+			body, err := os.ReadFile(filepath.Join(gotDir, "docs", "main.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			md := string(body)
+			assert2.Contains(t, md, `[Port](#port) \| int`)
+			assert2.Contains(t, md, "|**port** `required`|[Port](#port) \\| int|The port of the server.|80|")
+			if escapeHtml {
+				assert2.Contains(t, md, "Server listens on &lt;host&gt;:&lt;port&gt;.")
+			} else {
+				assert2.Contains(t, md, "Server listens on <host>:<port>.")
+			}
+		})
+	}
+}
+
 func TestDeepEscapePipesInSchema_EnumPipeEscaping(t *testing.T) {
 	schema := &KclOpenAPIType{
 		Enum: []string{"A|B", "C", "D|E|F"},

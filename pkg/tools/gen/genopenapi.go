@@ -3,7 +3,6 @@ package gen
 import (
 	"errors"
 	"fmt"
-	htmlTmpl "html/template"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"kcl-lang.io/kcl-go/pkg/spec/gpyrpc"
@@ -727,11 +726,11 @@ func (tpe *KclOpenAPIType) GetKclTypeName(omitAny bool, addLink bool, escapeHtml
 			for i, unionType := range tpe.KclExtensions.XKclUnionTypes {
 				tpes[i] = unionType.GetKclTypeName(true, addLink, escapeHtml)
 			}
-			if escapeHtml {
-				return strings.Join(tpes, htmlTmpl.HTMLEscapeString(" \\| "))
-			} else {
-				return strings.Join(tpes, " | ")
-			}
+			// Always escape the union separator so a type such as
+			// "Port | int" stays in one Markdown table cell, with or
+			// without --escape-html. The escapeHtml flag is kept for
+			// API compatibility.
+			return strings.Join(tpes, " \\| ")
 		}
 		if tpe.isAnyType() {
 			if omitAny {

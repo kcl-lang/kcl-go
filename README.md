@@ -283,6 +283,12 @@ schema Server:
 
 With `IgnoreDeprecated: true`, the `port` row is left out. Deprecated schemas get a `**Deprecated** since version ...: ...` line under their heading, and `IgnoreDeprecated` leaves them out too, unless an attribute that isn't deprecated uses them. The OpenAPI and JSON Schema documents set `deprecated: true` on the deprecated schemas and attributes, except on attributes whose type is a schema, which are written as a bare `$ref`.
 
+Pipes in types, e.g. `Port | int`, are written as `\|` so they stay in the type cell of the attribute table, with or without `EscapeHtml`. `EscapeHtml` still controls whether HTML in descriptions is escaped in the Markdown document.
+
+### HTML Documents
+
+With `Format: string(gen.Html)`, like `kcl doc generate --format html`, the package is written to `<package>.html`. The file is a page that can be opened in a browser or published as it is: it has a title, a UTF-8 character set and a small style sheet. Attributes are HTML tables, and the links in the index and the types go to the schemas. Markdown in the descriptions is rendered. HTML in them is shown as text, so nothing is lost and a script in a description cannot run.
+
 ### JSON Schema and OpenAPI Documents
 
 With `Format: string(gen.JsonSchema)`, like `kcl doc generate --format json-schema`, each schema is written to a `<schema>.schema.json` file of its own. The file is a JSON Schema (draft-07) document that holds the definitions of the schemas it refers to, so other tools can use it on its own, e.g. to validate data or to generate a form. With `Format: string(gen.OpenAPI)`, all the schemas are written to one OpenAPI 3.0 document. For this package:
